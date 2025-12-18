@@ -9,13 +9,14 @@ from pathlib import Path
 from pipeline import processar_placa, PlacaForaDoCarroException
 
 
-def processar_diretorio_teste(diretorio_test="Dataset/Test", limite=None):
+def processar_diretorio_teste(diretorio_test="Dataset/Test", limite=None, debug_preprocessamento=False):
     """
     Processa todas as imagens do diretório de teste
     
     Args:
         diretorio_test: Caminho para o diretório com imagens de teste
         limite: Número máximo de imagens para processar (None = todas)
+        debug_preprocessamento: Se True, salva imagens pré-processadas para debug
     """
     # Verificar se o diretório existe
     if not os.path.exists(diretorio_test):
@@ -59,8 +60,12 @@ def processar_diretorio_teste(diretorio_test="Dataset/Test", limite=None):
         print("-" * 80)
         
         try:
-            # Processar a imagem (salvar crop para debug)
-            resultado = processar_placa(caminho_completo, salvar_crop=True)
+            # Processar a imagem (salvar crop e debug se solicitado)
+            resultado = processar_placa(
+                caminho_completo, 
+                salvar_crop=True,
+                debug_preprocessamento=debug_preprocessamento
+            )
             
             # Exibir resultado
             print(f"   Placa detectada: {resultado['placa']}")
@@ -141,18 +146,23 @@ def salvar_resultados(resultados, arquivo_saida="resultados_pipeline.json"):
         print(f"\nErro ao salvar resultados: {e}")
 
 
-def processar_imagem_unica(caminho_imagem):
+def processar_imagem_unica(caminho_imagem, debug_preprocessamento=False):
     """
     Processa uma única imagem e exibe resultado detalhado
     
     Args:
         caminho_imagem: Caminho completo para a imagem
+        debug_preprocessamento: Se True, salva imagem pré-processada para debug
     """
     print(f"🔍 Processando imagem: {caminho_imagem}")
     print("=" * 80)
     
     try:
-        resultado = processar_placa(caminho_imagem, salvar_crop=True)
+        resultado = processar_placa(
+            caminho_imagem, 
+            salvar_crop=True,
+            debug_preprocessamento=debug_preprocessamento
+        )
         
         print("\nPROCESSAMENTO CONCLUÍDO COM SUCESSO!")
         print("=" * 80)
@@ -186,9 +196,10 @@ if __name__ == "__main__":
     print("1 - Processar todas as imagens do diretório Dataset/Test")
     print("2 - Processar apenas as primeiras 10 imagens")
     print("3 - Processar uma imagem específica")
+    print("4 - Processar com DEBUG (salvar imagens pré-processadas)")
     print()
     
-    opcao = input("Digite o número da opção (1, 2 ou 3): ").strip()
+    opcao = input("Digite o número da opção (1, 2, 3 ou 4): ").strip()
     
     if opcao == "1":
         print("\nProcessando todas as imagens...\n")
@@ -203,7 +214,14 @@ if __name__ == "__main__":
         if os.path.exists(caminho):
             processar_imagem_unica(caminho)
         else:
-            print(f"Arquivo não encontrado: {caminho}")
-            
+            print(f"Erro: Arquivo '{caminho}' não encontrado!")
+    
+    elif opcao == "4":
+        print("\n⚙️  MODO DEBUG ATIVADO - Salvando imagens pré-processadas\n")
+        limite_str = input("Quantas imagens processar? (vazio = todas): ").strip()
+        limite = int(limite_str) if limite_str else None
+        processar_diretorio_teste(limite=limite, debug_preprocessamento=True)
+        print("\n✅ Imagens pré-processadas salvas em: crops_debug/")
+        
     else:
         print("Opção inválida!")

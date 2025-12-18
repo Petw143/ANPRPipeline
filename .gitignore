@@ -46,6 +46,7 @@ venv.bak/
 .idea/
 
 # Project specific
+crops_debug/
 crops_placas/
 resultados_pipeline.json
 
