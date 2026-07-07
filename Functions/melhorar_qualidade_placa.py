@@ -30,24 +30,24 @@ def aplicar_melhorias_condicionais(imagem_placa, confianca_deteccao):
     
     # CONDIÇÃO 1: Placa muito pequena (sempre melhorar)
     if largura < 200 or altura < 60:
-        logging.info(f"🔍 Placa pequena detectada ({largura}x{altura}px) - Aplicando upscale")
-        imagem_placa = upscale_e_melhorar_contraste(imagem_placa, tamanho_minimo=(320, 100))
+        logging.info(f"Placa pequena detectada ({largura}x{altura}px) - Aplicando upscale")
+        imagem_placa = upscale_e_melhorar_contraste(imagem_placa, tamanho_minimo=(640, 640))
         aplicou_melhoria = True
     
     # CONDIÇÃO 2: Confiança baixa na detecção (pode estar torta/mal iluminada)
     elif confianca_deteccao < 0.75:
-        logging.info(f"⚠️  Baixa confiança na detecção ({confianca_deteccao:.2f}) - Melhorando qualidade")
-        imagem_placa = upscale_e_melhorar_contraste(imagem_placa, tamanho_minimo=(300, 90))
+        logging.info(f"Baixa confiança na detecção ({confianca_deteccao:.2f}) - Melhorando qualidade")
+        imagem_placa = upscale_e_melhorar_contraste(imagem_placa, tamanho_minimo=(640, 640))
         aplicou_melhoria = True
     
     if not aplicou_melhoria:
-        logging.info(f"✅ Placa com boa qualidade ({largura}x{altura}px, conf: {confianca_deteccao:.2f}) - Sem melhorias necessárias")
+        logging.info(f"Placa com boa qualidade ({largura}x{altura}px, conf: {confianca_deteccao:.2f}) - Sem melhorias necessárias")
     
     return imagem_placa
 
 
 def upscale_e_melhorar_contraste(imagem_placa, 
-                                  tamanho_minimo=(320, 100), 
+                                  tamanho_minimo=(640, 640), 
                                   aplicar_grayscale=False,
                                   aplicar_binarizacao=False,
                                   debug=False):
@@ -69,7 +69,9 @@ def upscale_e_melhorar_contraste(imagem_placa,
         np.array: Imagem com tamanho e qualidade otimizados
         
     Nota:
-        - Tamanho padrão 320x100 é ~50% do input YOLO (640x640), ideal para detalhes
+                - Tamanho padrão 640x640 foi escolhido para reduzir borrões quando o crop
+                    original é muito pequeno; isso melhora resultados em camadas convolucionais
+                    profundas ao custo de imagens maiores.
         - Grayscale/Binarização: Use APENAS se o modelo foi treinado com essas transformações!
     """
     
@@ -147,7 +149,7 @@ def upscale_e_melhorar_contraste(imagem_placa,
         if len(imagem_placa.shape) == 3:
             imagem_placa = cv2.cvtColor(imagem_placa, cv2.COLOR_BGR2GRAY)
             if debug:
-                print("⚠️  Convertido para escala de cinza (certifique-se que o modelo aceita!)")
+                print("Convertido para escala de cinza (certifique-se que o modelo aceita!)")
         else:
             if debug:
                 print("Imagem já está em escala de cinza")
@@ -166,7 +168,7 @@ def upscale_e_melhorar_contraste(imagem_placa,
             cv2.THRESH_BINARY, 11, 2
         )
         if debug:
-            print("⚠️  Binarização aplicada (pode perder informação de gradiente!)")
+            print("Binarização aplicada (pode perder informação de gradiente!)")
     
     if debug:
         print(f"Dimensões finais: {largura_final}x{altura_final}")
@@ -178,7 +180,7 @@ def upscale_e_melhorar_contraste(imagem_placa,
     return imagem_placa
 
 
-def redimensionar_para_tamanho_fixo(imagem_placa, tamanho_alvo=(320, 100)):
+def redimensionar_para_tamanho_fixo(imagem_placa, tamanho_alvo=(640, 640)):
     """
     Redimensiona para tamanho fixo mantendo proporção (versão leve para embarcados)
     

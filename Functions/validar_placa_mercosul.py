@@ -8,7 +8,7 @@ def validar_placa(placa_string: str, padrao: str = "mercosul"):
     Args:
         placa_string: A string de 7 caracteres a ser validada.
         padrao: O tipo de validação:
-            - "mercosul" (padrão): LLLNLNN (carro) ou LLLNLLN (moto)
+            - "mercosul" (padrão): LLLNLNN (carro) ou LLLNLNN (moto, duas linhas)
             - "antigo": LLLNNNN
             - "ambos": Valida qualquer um dos dois padrões.
 
@@ -21,16 +21,21 @@ def validar_placa(placa_string: str, padrao: str = "mercosul"):
     placa_normalizada = placa_string.upper()
     
     # 2. Define os padrões regex
-    
-    # Mercosul: LLLNLNN (carro) ou LLLNLLN (moto)
-    pattern_mercosul = r"^[A-Z]{3}\d([A-Z]\d{2}|[A-Z]{2}\d)$"
-    
-    # Antigo: LLLNNNN
+
+    # Mercosul:
+    #  - Carro:  LLLNLNN  (ex: ABC1D23) -> 3 letras, 1 número, 1 letra, 2 números
+    #  - Moto:   LLLNLNN  em duas linhas (LLL em cima, NLNN embaixo)
+    #            Exemplo visual: ABC / 1D23
+    # A validação é por sequência lógica, não por posição visual; a ordem visual
+    # dos caracteres precisa ser produzida antes por `ordenar_deteccoes_por_x()`.
+    pattern_mercosul = r"^[A-Z]{3}\d[A-Z]\d{2}$"
+
+    # Antigo: LLLNNNN (ex: ABC1234)
     pattern_antigo = r"^[A-Z]{3}\d{4}$"
     
     # Ambos: (Padrão Mercosul) OU (Padrão Antigo)
     # Usamos o core de cada padrão dentro de um grupo de alternância
-    pattern_ambos = r"^([A-Z]{3}\d([A-Z]\d{2}|[A-Z]{2}\d)|[A-Z]{3}\d{4})$"
+    pattern_ambos = r"^([A-Z]{3}\d[A-Z]\d{2}|[A-Z]{3}\d{4})$"
 
     # 3. Escolhe o padrão com base no parâmetro
     if padrao == "mercosul":

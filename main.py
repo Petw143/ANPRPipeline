@@ -9,7 +9,7 @@ from pathlib import Path
 from pipeline import processar_placa, PlacaForaDoCarroException
 
 
-def processar_diretorio_teste(diretorio_test="Dataset/Test", limite=None, debug_preprocessamento=False):
+def processar_diretorio_teste(diretorio_test="Dataset/Test", limite=None, debug_preprocessamento=False, usar_classificacao_cor=False):
     """
     Processa todas as imagens do diretório de teste
     
@@ -17,6 +17,7 @@ def processar_diretorio_teste(diretorio_test="Dataset/Test", limite=None, debug_
         diretorio_test: Caminho para o diretório com imagens de teste
         limite: Número máximo de imagens para processar (None = todas)
         debug_preprocessamento: Se True, salva imagens pré-processadas para debug
+        usar_classificacao_cor: Se True, usa histograma (faixa azul) em vez do modelo YOLO
     """
     # Verificar se o diretório existe
     if not os.path.exists(diretorio_test):
@@ -64,12 +65,14 @@ def processar_diretorio_teste(diretorio_test="Dataset/Test", limite=None, debug_
             resultado = processar_placa(
                 caminho_completo, 
                 salvar_crop=True,
-                debug_preprocessamento=debug_preprocessamento
+                debug_preprocessamento=debug_preprocessamento,
+                usar_classificacao_cor=usar_classificacao_cor
             )
             
             # Exibir resultado
             print(f"   Placa detectada: {resultado['placa']}")
             print(f"   Tipo: {resultado['tipo']}")
+            print(f"   Classificação via: {resultado['metodo_classificacao']}")
             print(f"   Válida: {'Sim ✓' if resultado['valida'] else 'Não ✗'}")
             print(f"   Confiança Detecção: {resultado['confianca']['deteccao_placa']:.2%}")
             print(f"   Confiança Classificação: {resultado['confianca']['classificacao']:.2%}")
@@ -136,7 +139,7 @@ def processar_diretorio_teste(diretorio_test="Dataset/Test", limite=None, debug_
     return resultados
 
 
-def salvar_resultados(resultados, arquivo_saida="resultados_pipeline.json"):
+def salvar_resultados(resultados, arquivo_saida="resultados_pipeline_modelo.json"):
     """Salva os resultados do processamento em um arquivo JSON"""
     try:
         with open(arquivo_saida, 'w', encoding='utf-8') as f:
@@ -146,13 +149,14 @@ def salvar_resultados(resultados, arquivo_saida="resultados_pipeline.json"):
         print(f"\nErro ao salvar resultados: {e}")
 
 
-def processar_imagem_unica(caminho_imagem, debug_preprocessamento=False):
+def processar_imagem_unica(caminho_imagem, debug_preprocessamento=False, usar_classificacao_cor=False):
     """
     Processa uma única imagem e exibe resultado detalhado
     
     Args:
         caminho_imagem: Caminho completo para a imagem
         debug_preprocessamento: Se True, salva imagem pré-processada para debug
+        usar_classificacao_cor: Se True, usa histograma (faixa azul) em vez do modelo YOLO
     """
     print(f"🔍 Processando imagem: {caminho_imagem}")
     print("=" * 80)
@@ -161,7 +165,8 @@ def processar_imagem_unica(caminho_imagem, debug_preprocessamento=False):
         resultado = processar_placa(
             caminho_imagem, 
             salvar_crop=True,
-            debug_preprocessamento=debug_preprocessamento
+            debug_preprocessamento=debug_preprocessamento,
+            usar_classificacao_cor=usar_classificacao_cor
         )
         
         print("\nPROCESSAMENTO CONCLUÍDO COM SUCESSO!")
@@ -191,6 +196,19 @@ if __name__ == "__main__":
     print("=" * 80)
     print()
     
+    # Escolher método de classificação
+    print("Método de classificação Mercosul/Antigo:")
+    print("  A - Modelo YOLO (padrão)")
+    print("  B - Histograma de cor (faixa azul, sem GPU, mais rápido)")
+    print()
+    metodo = input("Escolha o método (A ou B) [A]: ").strip().upper()
+    usar_cor = metodo == "B"
+    if usar_cor:
+        print("\n>> Usando classificação por HISTOGRAMA DE COR")
+    else:
+        print("\n>> Usando classificação por MODELO YOLO")
+    print()
+    
     # Opções de execução
     print("Escolha uma opção:")
     print("1 - Processar todas as imagens do diretório Dataset/Test")
@@ -203,25 +221,25 @@ if __name__ == "__main__":
     
     if opcao == "1":
         print("\nProcessando todas as imagens...\n")
-        processar_diretorio_teste()
+        processar_diretorio_teste(usar_classificacao_cor=usar_cor)
         
     elif opcao == "2":
         print("\nProcessando primeiras 10 imagens...\n")
-        processar_diretorio_teste(limite=10)
+        processar_diretorio_teste(limite=10, usar_classificacao_cor=usar_cor)
         
     elif opcao == "3":
         caminho = input("\nDigite o caminho completo da imagem: ").strip()
         if os.path.exists(caminho):
-            processar_imagem_unica(caminho)
+            processar_imagem_unica(caminho, usar_classificacao_cor=usar_cor)
         else:
             print(f"Erro: Arquivo '{caminho}' não encontrado!")
     
     elif opcao == "4":
-        print("\n⚙️  MODO DEBUG ATIVADO - Salvando imagens pré-processadas\n")
+        print("\nMODO DEBUG ATIVADO - Salvando imagens pré-processadas\n")
         limite_str = input("Quantas imagens processar? (vazio = todas): ").strip()
         limite = int(limite_str) if limite_str else None
-        processar_diretorio_teste(limite=limite, debug_preprocessamento=True)
-        print("\n✅ Imagens pré-processadas salvas em: crops_debug/")
+        processar_diretorio_teste(limite=limite, debug_preprocessamento=True, usar_classificacao_cor=usar_cor)
+        print("\nImagens pré-processadas salvas em: crops_debug/")
         
     else:
         print("Opção inválida!")

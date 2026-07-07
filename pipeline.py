@@ -9,12 +9,13 @@ import logging
 from datetime import datetime
 from Functions.is_placa_dentro_do_carro import is_placa_dentro_do_carro
 from Functions.crop_placa import crop_placa
-from Functions.ordenar_deteccoes_pox_x import ordenar_deteccoes_por_x
+from Functions.ordenar_deteccoes_por_x import ordenar_deteccoes_por_x
 from Functions.validar_placa_mercosul import validar_placa
 from Functions.cache_modelos import carregar_modelo_com_cache
 from Functions.validar_placa_tolerancia import validar_com_tolerancia
 from Functions.melhorar_qualidade_placa import aplicar_melhorias_condicionais
 from Functions.corrigir_perspectiva import corrigir_perspectiva_placa
+from Functions.classificar_placa_por_cor import classificar_placa_por_cor
 
 # Configurar logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -23,6 +24,44 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 class PlacaForaDoCarroException(Exception):
     """Exceção lançada quando a placa não está dentro do carro"""
     pass
+
+
+def _anotar_imagem_com_texto(imagem, linhas_texto):
+    if imagem is None or imagem.size == 0:
+        return imagem
+
+    linhas = [str(l).strip() for l in (linhas_texto or []) if str(l).strip()]
+    if not linhas:
+        return imagem
+
+    h, w = imagem.shape[:2]
+    fonte = cv2.FONT_HERSHEY_SIMPLEX
+    espessura = 1
+    escala = max(0.45, min(0.85, w / 700.0))
+
+    tamanhos = [cv2.getTextSize(linha, fonte, escala, espessura) for linha in linhas]
+    altura_texto = max(t[0][1] for t in tamanhos)
+    baseline = max(t[1] for t in tamanhos)
+    padding = max(6, int(altura_texto * 0.6))
+    altura_linha = altura_texto + baseline + padding
+    altura_cabecalho = padding + (altura_linha * len(linhas))
+
+    img_out = cv2.copyMakeBorder(
+        imagem,
+        top=altura_cabecalho,
+        bottom=0,
+        left=0,
+        right=0,
+        borderType=cv2.BORDER_CONSTANT,
+        value=(0, 0, 0),
+    )
+
+    y = padding + altura_texto
+    for linha in linhas:
+        cv2.putText(img_out, linha, (padding, y), fonte, escala, (255, 255, 255), espessura, cv2.LINE_AA)
+        y += altura_linha
+
+    return img_out
 
 
 def detectar_e_validar_placa(imagem, modelo_deteccao):
@@ -41,7 +80,7 @@ def detectar_e_validar_placa(imagem, modelo_deteccao):
         ValueError: Se placa ou carro não forem detectados
     """
     # Inferência do modelo de detecção
-    results = modelo_deteccao(imagem, verbose=False)
+    results = modelo_deteccao(imagem, verbose=False, save_crop=True, show_conf=True, show_boxes=True, show_labels=True, save_txt=True, save=True)
     
     # Extrair detecções
     deteccoes = results[0].boxes
@@ -57,6 +96,9 @@ def detectar_e_validar_placa(imagem, modelo_deteccao):
         coords = box.xyxy[0].cpu().numpy()
         confianca = float(box.conf[0])
         
+        # Fazer validação aqui para garantir que eu pego so a bounding box maior, com a maior confiança
+
+
         if 'placa' in classe_nome or 'plate' in classe_nome:
             placa_bbox = coords
             confianca_placa = confianca
@@ -150,14 +192,22 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
 
 
 def processar_placa(imagem_path, 
-                    modelo_deteccao_path="Models/number_plate_detection/number_plate_detection.pt",
-                    modelo_classificacao_path="Models/renavam_piv_classification/renavam_piv_classification.pt",
-                    modelo_piv_path="Models/piv_characters_detection/best_piv_model.pt",
-                    modelo_renavam_path="Models/renavam_characters_detection/renavam_characters_detection.pt",
+                    modelo_deteccao_path="Models/V26/V26Nano/Nano_Dataset_Matheus_Car_Plate.pt",
+                    modelo_classificacao_path="Models/V26/V26Nano/renavam_piv_classification.pt",
+                    modelo_piv_path="Models/V26/V26Nano/Nano_MERCOSUL-NEW.pt",
+                    modelo_renavam_path="Models/V26/V26Nano/Nano_Plate_Characters_RENAVAM.pt",
+                    # Modelos V11 ExtraLarge
+                    #modelo_deteccao_path="Models/V11ExtraLarge/plate_car_detection.pt",
+                    #modelo_classificacao_path="Models/V11ExtraLarge/classify_mercosul_renavam.pt",
+                    #modelo_piv_path="Models/V11ExtraLarge/mercosul_characters.pt",
+                    #modelo_renavam_path="Models\V11ExtraLarge/renavam_characters.pt",
+                    usar_classificacao_cor=False,
+                    limiar_confianca_cor=0.0,
                     salvar_crop=False,
                     pasta_crops="crops_placas",
                     debug_preprocessamento=False,
-                    pasta_debug="crops_debug"):
+                    pasta_debug="crops_debug",
+                    usar_preprocessamento_classificador=True):
     """
     Função principal do pipeline que orquestra todas as etapas
     
@@ -167,10 +217,18 @@ def processar_placa(imagem_path,
         modelo_classificacao_path: Caminho para o modelo de classificação
         modelo_piv_path: Caminho para o modelo de caracteres Mercosul
         modelo_renavam_path: Caminho para o modelo de caracteres Antigo
+        usar_classificacao_cor: Se True, usa análise de histograma (faixa azul) em vez do modelo YOLO
+            para classificar Mercosul vs Antigo. Mais rápido (~1ms vs ~20ms), sem GPU.
+            Se a confiança da cor for insuficiente, faz fallback para o modelo YOLO.
+        limiar_confianca_cor: Confiança mínima da classificação por cor para aceitar
+            sem fallback para o modelo (padrão: 0.8). Só usado quando usar_classificacao_cor=True.
         salvar_crop: Se True, salva a imagem cropada da placa original
         pasta_crops: Pasta onde salvar as imagens cropadas originais
-        debug_preprocessamento: Se True, salva imagem pré-processada para debug
-        pasta_debug: Pasta onde salvar as imagens pré-processadas
+        debug_preprocessamento: Se True, salva imagens de debug (crop original e pré-processada)
+            com overlay do tipo/metodo/confiança de classificação
+        pasta_debug: Pasta onde salvar as imagens de debug
+        usar_preprocessamento_classificador: Se False, o classificador Mercosul/Antigo recebe o crop
+            ORIGINAL (sem correção de perspectiva / melhorias). O OCR continua usando a imagem pré-processada.
         
     Returns:
         dict: Dicionário com todas as informações da placa processada
@@ -179,12 +237,23 @@ def processar_placa(imagem_path,
     imagem = cv2.imread(imagem_path)
     if imagem is None:
         raise ValueError(f"Erro ao carregar imagem: {imagem_path}")
+
+    import os
+    nome_original = os.path.splitext(os.path.basename(imagem_path))[0]
+    timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
+    caminho_crop_original = None
+    caminho_debug = None
+    caminho_debug_crop = None
     
     # Carregar modelos COM CACHE (só carrega na primeira vez!)
     modelo_deteccao = carregar_modelo_com_cache(modelo_deteccao_path, task='detect')
-    modelo_classificacao = carregar_modelo_com_cache(modelo_classificacao_path, task='classify')
     modelo_piv = carregar_modelo_com_cache(modelo_piv_path, task='detect')
     modelo_renavam = carregar_modelo_com_cache(modelo_renavam_path, task='detect')
+    
+    # Modelo de classificação só é carregado se necessário
+    modelo_classificacao = None
+    if not usar_classificacao_cor:
+        modelo_classificacao = carregar_modelo_com_cache(modelo_classificacao_path, task='classify')
     
     # Etapa 1: Detectar e validar placa
     imagem_placa, placa_bbox, carro_bbox, conf_deteccao = detectar_e_validar_placa(
@@ -193,10 +262,7 @@ def processar_placa(imagem_path,
     
     # Salvar crop original (antes do pré-processamento) se solicitado
     if salvar_crop:
-        import os
         os.makedirs(pasta_crops, exist_ok=True)
-        nome_original = os.path.splitext(os.path.basename(imagem_path))[0]
-        timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
         nome_crop_original = f"{nome_original}_crop_original_{timestamp_str}.jpg"
         caminho_crop_original = os.path.join(pasta_crops, nome_crop_original)
         cv2.imwrite(caminho_crop_original, imagem_placa)
@@ -204,30 +270,88 @@ def processar_placa(imagem_path,
     # Etapa 1.5: Correção de perspectiva CONDICIONAL (só se necessário)
     imagem_placa_processada = corrigir_perspectiva_placa(
         imagem_placa, 
-        aplicar_sempre=False,  # ✅ Só aplica se placa estiver inclinada
+        aplicar_sempre=False,  #  Só aplica se placa estiver inclinada
         threshold_angulo=3.0,  # Ângulo mínimo de 3° para aplicar correção
         debug=False
     )
     
     # Etapa 1.6: Aplicar melhorias de qualidade CONDICIONAIS (só se necessário)
     imagem_placa_processada = aplicar_melhorias_condicionais(imagem_placa_processada, conf_deteccao)
+
+    # Imagem que vai para o classificador (pode desligar pré-processamento só nessa etapa)
+    imagem_para_classificar = imagem_placa_processada if usar_preprocessamento_classificador else imagem_placa
     
-    # Salvar imagem pré-processada para debug se solicitado
-    caminho_debug = None
+    # Etapa 2: Classificar tipo da placa
+    metodo_classificacao = "modelo"
+    tipo_placa_cor = None
+    conf_cor = None
+    pct_azul = None
+    tipo_placa_modelo = None
+    conf_modelo = None
+    
+    if usar_classificacao_cor:
+        # Classificação por análise de cor (histograma HSV)
+        tipo_placa_cor, conf_cor, pct_azul = classificar_placa_por_cor(imagem_placa_processada)
+        
+        if conf_cor >= limiar_confianca_cor:
+            # Confiança suficiente → usar classificação por cor
+            tipo_placa = tipo_placa_cor
+            conf_classificacao = conf_cor
+            metodo_classificacao = "cor"
+            logging.info(
+                f"Classificação por COR: {tipo_placa} "
+                f"(conf={conf_cor:.2f}, azul={pct_azul:.1f}%)"
+            )
+        else:
+            # Confiança insuficiente → fallback para modelo YOLO
+            logging.info(
+                f"Classificação por cor incerta (conf={conf_cor:.2f}, azul={pct_azul:.1f}%) "
+                f"→ Fallback para modelo YOLO"
+            )
+            if modelo_classificacao is None:
+                modelo_classificacao = carregar_modelo_com_cache(modelo_classificacao_path, task='classify')
+            tipo_placa_modelo, conf_modelo = classificar_tipo_placa(
+                imagem_para_classificar, modelo_classificacao
+            )
+            tipo_placa = tipo_placa_modelo
+            conf_classificacao = conf_modelo
+            metodo_classificacao = "modelo (fallback)"
+    else:
+        # Classificação pelo modelo YOLO (comportamento original)
+        tipo_placa_modelo, conf_modelo = classificar_tipo_placa(
+            imagem_para_classificar, modelo_classificacao
+        )
+        tipo_placa = tipo_placa_modelo
+        conf_classificacao = conf_modelo
+
     if debug_preprocessamento:
-        import os
         os.makedirs(pasta_debug, exist_ok=True)
-        nome_original = os.path.splitext(os.path.basename(imagem_path))[0]
-        timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+        origem_img_classif = "preprocessado" if usar_preprocessamento_classificador else "crop"
+
+        linhas_debug = [
+            f"Final: {str(tipo_placa).lower()} | metodo: {metodo_classificacao} | conf: {conf_classificacao:.2f}",
+            f"Deteccao: {conf_deteccao:.2f}",
+            f"ImgClassif: {origem_img_classif}",
+        ]
+        if tipo_placa_modelo is not None and conf_modelo is not None:
+            linhas_debug.append(f"Modelo: {str(tipo_placa_modelo).lower()} | conf: {conf_modelo:.2f}")
+        if tipo_placa_cor is not None and conf_cor is not None and pct_azul is not None:
+            linhas_debug.append(
+                f"Cor: {str(tipo_placa_cor).lower()} | conf: {conf_cor:.2f} | azul: {pct_azul:.1f}%"
+            )
+
         nome_debug = f"{nome_original}_preprocessed_{timestamp_str}.jpg"
         caminho_debug = os.path.join(pasta_debug, nome_debug)
-        cv2.imwrite(caminho_debug, imagem_placa_processada)
-        logging.info(f"Imagem pré-processada salva: {caminho_debug}")
-    
-    # Etapa 2: Classificar tipo da placa (usando imagem pré-processada)
-    tipo_placa, conf_classificacao = classificar_tipo_placa(
-        imagem_placa_processada, modelo_classificacao
-    )
+        img_debug = _anotar_imagem_com_texto(imagem_placa_processada, linhas_debug)
+        cv2.imwrite(caminho_debug, img_debug)
+
+        nome_debug_crop = f"{nome_original}_crop_{timestamp_str}.jpg"
+        caminho_debug_crop = os.path.join(pasta_debug, nome_debug_crop)
+        img_debug_crop = _anotar_imagem_com_texto(imagem_placa, linhas_debug)
+        cv2.imwrite(caminho_debug_crop, img_debug_crop)
+
+        logging.info(f"Debug pré-processado salvo: {caminho_debug}")
     
     # Etapa 3: Detectar e ler caracteres (usando imagem pré-processada)
     placa_string, valida, conf_caracteres = detectar_e_ler_caracteres(
@@ -241,6 +365,15 @@ def processar_placa(imagem_path,
     # Nota: Mesmo se foi_corrigida=True, NÃO aceitamos a placa_sugerida em produção!
     # Isso é apenas para logging e análise de erros do modelo
     
+    # Logging de confusões detectadas para análise
+    if foi_corrigida:
+        logging.warning(
+            f"[ANÁLISE OCR] Possível confusão detectada:\n"
+            f"  Placa lida: {placa_original}\n"
+            f"  Sugestão:   {placa_sugerida}\n"
+            f"  Imagem: {imagem_path}"
+        )
+    
     # Montar resultado completo
     resultado = {
         "placa": placa_string,
@@ -251,6 +384,7 @@ def processar_placa(imagem_path,
             "classificacao": round(conf_classificacao, 3),
             "caracteres_media": round(conf_caracteres, 3)
         },
+        "metodo_classificacao": metodo_classificacao,
         "coordenadas": {
             "placa_bbox": placa_bbox.tolist(),
             "carro_bbox": carro_bbox.tolist()
@@ -258,7 +392,12 @@ def processar_placa(imagem_path,
         "caracteres_detectados": len(placa_string),
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "crop_salvo": caminho_crop_original if salvar_crop else None,
-        "debug_preprocessado": caminho_debug if debug_preprocessamento else None
+        "debug_preprocessado": caminho_debug if debug_preprocessamento else None,
+        "debug_crop": caminho_debug_crop if debug_preprocessamento else None,
+        "analise_ocr": {
+            "foi_corrigida": foi_corrigida,
+            "placa_sugerida": placa_sugerida if foi_corrigida else None
+        }
     }
     
     return resultado

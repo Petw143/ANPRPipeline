@@ -58,7 +58,13 @@ def precisa_correcao_perspectiva(imagem_crop, threshold_angulo=3.0, debug=False)
     return precisa, angulo_medio
 
 
-def corrigir_perspectiva_placa(imagem_crop, aplicar_sempre=False, threshold_angulo=3.0, debug=False):
+def corrigir_perspectiva_placa(
+    imagem_crop,
+    aplicar_sempre=False,
+    threshold_angulo=3.0,
+    area_minima_percentual=5.0,
+    debug=False,
+):
     """
     Corrige a perspectiva de uma placa já cropada, transformando-a em uma visão frontal retangular.
     
@@ -69,6 +75,7 @@ def corrigir_perspectiva_placa(imagem_crop, aplicar_sempre=False, threshold_angu
         imagem_crop (np.array): Imagem já cropada da placa (resultado da função crop_placa)
         aplicar_sempre (bool): Se False, verifica se precisa corrigir antes de processar (economiza ~15ms)
         threshold_angulo (float): Ângulo mínimo (graus) para aplicar correção quando aplicar_sempre=False
+        area_minima_percentual (float): Área mínima do maior contorno em relação ao crop para aceitar o warp
         debug (bool): Se True, exibe informações de debug e retorna imagens intermediárias
         
     Returns:
@@ -80,7 +87,7 @@ def corrigir_perspectiva_placa(imagem_crop, aplicar_sempre=False, threshold_angu
         print("Erro: Imagem vazia fornecida para correção de perspectiva")
         return imagem_crop
     
-    # ✅ NOVO: Verificar se precisa corrigir ANTES de processar (economia de ~15ms por placa)
+    # NOVO: Verificar se precisa corrigir ANTES de processar (economia de ~15ms por placa)
     if not aplicar_sempre:
         precisa, angulo = precisa_correcao_perspectiva(imagem_crop, threshold_angulo, debug)
         if not precisa:
@@ -99,6 +106,18 @@ def corrigir_perspectiva_placa(imagem_crop, aplicar_sempre=False, threshold_angu
         gray = cv2.cvtColor(imagem_crop, cv2.COLOR_BGR2GRAY)
     else:
         gray = imagem_crop.copy()
+
+    # Bloqueia imagens com pouca estrutura de bordas, onde a binarização costuma
+    # gerar contornos falsos que atrapalham mais do que ajudam.
+    edges = cv2.Canny(gray, 50, 150)
+    densidade_bordas = np.count_nonzero(edges) / edges.size
+    if densidade_bordas < 0.005:
+        if debug:
+            print(
+                f"Pouca estrutura de bordas ({densidade_bordas:.4f}). "
+                "Retornando imagem original."
+            )
+        return imagem_crop
     
     # Aplicar blur para reduzir ruído
     blur = cv2.GaussianBlur(gray, (5, 5), 0)
@@ -133,12 +152,25 @@ def corrigir_perspectiva_placa(imagem_crop, aplicar_sempre=False, threshold_angu
     if debug:
         print(f"Área do contorno: {percentual_area:.1f}% da imagem")
         print(f"Total de contornos encontrados: {len(contours)}")
+
+    # Evita warpar ruído pequeno demais, que costuma piorar placas inclinadas
+    # quando o algoritmo pega texto interno, bordas parciais ou contornos espúrios.
+    # Também evita o caso em que a binarização faz o contorno crescer demais
+    # e ocupar praticamente todo o crop, o que costuma indicar falso contorno.
+    if percentual_area < area_minima_percentual or percentual_area > 99.7:
+        if debug:
+            print(
+                f"Contorno fora da faixa aceitável ({percentual_area:.1f}%). "
+                "Retornando imagem original."
+            )
+        return imagem_crop
         
+    if debug:
         # Salvar imagens intermediárias
         cv2.imwrite("debug_1_gray.jpg", gray)
         cv2.imwrite("debug_2_thresh.jpg", thresh)
         cv2.imwrite("debug_3_morph.jpg", morph)
-        
+
         # Desenhar contornos na imagem original
         img_contornos = imagem_crop.copy()
         cv2.drawContours(img_contornos, [maior_contorno], -1, (0, 255, 0), 2)

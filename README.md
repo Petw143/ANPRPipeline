@@ -1,131 +1,339 @@
 # Pipeline de Detecção e Leitura de Placas Veiculares
 
-Sistema completo de reconhecimento óptico de caracteres (OCR) para detecção e leitura automática de placas veiculares brasileiras, utilizando modelos YOLOv8 personalizados. O pipeline é capaz de identificar e processar placas no padrão Mercosul e no padrão Antigo.
+Sistema de reconhecimento automático de placas veiculares brasileiras com pipeline modular em Python, OpenCV e Ultralytics YOLO.
 
-## Visão Geral
+O projeto resolve, em sequência, quatro problemas principais:
 
-Este projeto implementa um pipeline modular de três etapas para processamento de imagens veiculares:
+1. localizar a placa e o veículo na imagem;
+2. validar se a placa pertence ao carro;
+3. classificar o padrão da placa;
+4. ler os caracteres e validar o formato final.
 
-1. **Detecção e Validação**: Localiza a placa na imagem e valida sua posição em relação ao veículo
-2. **Classificação**: Identifica o tipo de placa (Mercosul ou Antiga)
-3. **Leitura de Caracteres**: Detecta, ordena e valida os caracteres da placa
+O fluxo foi pensado para funcionar com os modelos antigos do projeto durante a transição, mas a direção final é concentrar tudo em YOLOv26.
 
-## Funcionalidades
-
-### Detecção e Reconhecimento
-- Detecção automática de placas em imagens de veículos
-- Validação de posicionamento (verificação se a placa está dentro do veículo)
-- Classificação inteligente entre placas Mercosul e Antigas
-- Leitura de caracteres com modelos específicos para cada tipo de placa
-- Validação de formato por expressões regulares
-
-### Otimizações de Performance
-- **Cache de Modelos**: Sistema de cache global que mantém modelos YOLO na memória, reduzindo o tempo de carregamento em ~60x (de 3s para 50ms nas inferências subsequentes)
-- **Upscaling Condicional**: Ampliação inteligente aplicada apenas quando necessário (crops < 200px ou confiança < 0.75), economizando 20-40ms por imagem
-- **Correção de Perspectiva**: Corrige automaticamente placas inclinadas ou com distorção de ângulo usando transformação de perspectiva
-
-### Melhoria de Qualidade
-- Upscaling otimizado para resolução mínima de 320x100 pixels
-- Sharpening (nitidez) para definição de bordas
-- CLAHE (equalização adaptativa de histograma) para contraste
-- Filtro bilateral para redução de ruído preservando bordas
-
-### Análise e Validação
-- **Validação com Tolerância**: Sistema de análise de confusões comuns de OCR (0↔O, 1↔I, 5↔S, 8↔B) para métricas e análise de dataset (não aceita placas inválidas em produção)
-- Processamento em lote de múltiplas imagens
-- Relatórios detalhados com métricas de confiança
-- Salvamento de crops para análise e debug
-
-### Debug e Desenvolvimento
-- **Modo Debug de Pré-processamento**: Salva tanto o crop original quanto a imagem após todas as melhorias (correção de perspectiva, upscaling, sharpening, CLAHE)
-- Comparação visual do antes/depois do pré-processamento
-- Análise de estatísticas detalhadas com script `analisar_resultados.py`
-
-## Arquitetura
-
-### Modelos Utilizados
-
-| Modelo | Função | Tipo |
-|--------|--------|------|
-| `number_plate_detection.pt` | Detecta placas e veículos | YOLOv8 Detection |
-| `renavam_piv_classification.pt` | Classifica tipo de placa | YOLOv8 Classification |
-| `best_piv_model.pt` | Detecta caracteres em placas Mercosul | YOLOv8 Detection |
-| `renavam_characters_detection.pt` | Detecta caracteres em placas Antigas | YOLOv8 Detection |
-
-### Estrutura do Projeto
-
-```
-Pipeline-Deteccao/
-├── pipeline.py                         # Pipeline principal (modular)
-├── main.py                             # Script de execução e testes
-├── Functions/                          # Funções auxiliares (módulos)
-│   ├── cache_modelos.py               # Sistema de cache de modelos YOLO
-│   ├── corrigir_perspectiva.py        # Correção de perspectiva/inclinação
-│   ├── crop_placa.py                  # Recorte da região da placa
-│   ├── is_placa_dentro_do_carro.py    # Validação de posição
-│   ├── melhorar_qualidade_placa.py    # Upscaling e melhoria de qualidade
-│   ├── ordenar_deteccoes_pox_x.py     # Ordenação de caracteres por coordenada X
-│   ├── validar_placa_mercosul.py      # Validação por regex
-│   └── validar_placa_tolerancia.py    # Análise de confusões de OCR
-├── Models/                             # Modelos YOLO treinados (.pt)
-│   ├── number_plate_detection/
-│   ├── piv_characters_detection/
-│   ├── renavam_characters_detection/
-│   └── renavam_piv_classification/
-├── Dataset/Test/                       # Imagens para teste
-├── crops_placas/                       # Crops salvos para debug
-├── Notebooks/                          # Notebooks de treinamento
-└── README.md
-```
-
-## Instalação
-
-### Requisitos
-
-- Python 3.11 ou superior
-- CUDA (opcional, para aceleração GPU)
-
-### Dependências
+## Instalação Rápida
 
 ```bash
-pip install ultralytics opencv-python numpy
-```
-
-## Uso
-
-### Processamento de Imagem Única
-
-```python
-from pipeline import processar_placa
-
-# Processar uma imagem
-resultado = processar_placa(
-    "caminho/para/imagem.jpg",
-    salvar_crop=True
-)
-
-print(f"Placa detectada: {resultado['placa']}")
-print(f"Tipo: {resultado['tipo']}")
-print(f"Válida: {resultado['valida']}")
-print(f"Confiança: {resultado['confianca']}")
-```
-
-### Processamento em Lote
-
-Execute o script principal para processar múltiplas imagens:
-
-```bash
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
 python main.py
 ```
 
-O script oferece três opções:
-1. Processar todas as imagens do diretório `Dataset/Test`
-2. Processar apenas as primeiras 10 imagens (teste rápido)
-3. Processar uma imagem específica
+O repositório versiona apenas os modelos Nano. O dataset e as pastas de saída geradas em execução, como `crops_debug/`, `crops_placas/` e `runs/`, ficam fora do versionamento.
 
-### Formato de Saída
+## Resumo Executivo
 
-O pipeline retorna um dicionário com informações detalhadas:
+Se você quiser entender o projeto em uma frase: o pipeline recebe uma imagem, detecta o carro e a placa, recorta a placa, aplica correções condicionais, classifica o tipo da placa, detecta os caracteres, monta a string final e valida se ela bate com o padrão esperado.
+
+Os principais pontos do projeto são:
+
+- cache de modelos para evitar recarregamento a cada inferência;
+- pré-processamento condicional para não destruir crops bons;
+- correção de perspectiva com fallback conservador;
+- classificação por modelo ou por cor;
+- validação rígida por regex na saída final;
+- scripts auxiliares para análise de resultados e comparação de métodos.
+
+## Fluxo Geral
+
+```mermaid
+flowchart TD
+    A[Imagem de entrada] --> B[Detecção de placa e veículo]
+    B --> C{Placa dentro do carro?}
+    C -- não --> X[PlacaForaDoCarroException]
+    C -- sim --> D[Crop da placa]
+    D --> E[Correção de perspectiva condicional]
+    E --> F[Melhorias de qualidade condicionais]
+    F --> G{Classificação por cor ativada?}
+    G -- sim --> H[Classificação por cor]
+    H --> I{Confiança suficiente?}
+    I -- sim --> J[Tipo final pela cor]
+    I -- não --> K[Fallback para YOLO]
+    G -- não --> K[Classificação YOLO]
+    J --> L[Detecção dos caracteres]
+    K --> L
+    L --> M[Ordenação dos caracteres]
+    M --> N[Validação por regex]
+    N --> O[Resultado final]
+```
+
+## O Que O Pipeline Faz
+
+### 1. Detecção e validação da placa
+
+A função `detectar_e_validar_placa()` em [pipeline.py](pipeline.py) chama o modelo de detecção para localizar duas coisas:
+
+- a bounding box da placa;
+- a bounding box do carro.
+
+Depois disso, o fluxo valida se a placa está contida dentro do veículo usando `is_placa_dentro_do_carro()`. Essa etapa existe para evitar falsos positivos em objetos parecidos com placas fora do contexto do carro.
+
+Se a placa estiver fora do carro, o pipeline interrompe com `PlacaForaDoCarroException`.
+
+### 2. Crop da placa
+
+A função `crop_placa()` em [Functions/crop_placa.py](Functions/crop_placa.py) recorta a região da placa a partir da bbox detectada.
+
+O crop foi deixado robusto para:
+
+- imagens coloridas no formato `(H, W, C)`;
+- imagens grayscale no formato `(H, W)`.
+
+Isso evita quebra caso algum estágio passe imagem sem canais de cor.
+
+### 3. Correção de perspectiva
+
+A função `corrigir_perspectiva_placa()` em [Functions/corrigir_perspectiva.py](Functions/corrigir_perspectiva.py) tenta corrigir placas inclinadas.
+
+Ela segue esta lógica:
+
+- primeiro verifica rapidamente se há indício de inclinação;
+- depois tenta encontrar contorno válido;
+- só aplica warp se houver estrutura suficiente;
+- se o crop estiver pobre, ruidoso ou sem borda confiável, retorna a imagem original.
+
+O objetivo não é forçar correção em todo caso, e sim corrigir apenas quando isso tende a ajudar.
+
+### 4. Melhoria de qualidade
+
+A função `aplicar_melhorias_condicionais()` em [Functions/melhorar_qualidade_placa.py](Functions/melhorar_qualidade_placa.py) decide se deve melhorar o crop antes da leitura final.
+
+O que ela faz quando necessário:
+
+- upscaling;
+- sharpening;
+- CLAHE para contraste;
+- filtro bilateral para reduzir ruído preservando bordas.
+
+No projeto atual, o default do upscale foi ajustado para `640x640`, porque a ideia é evitar que placas muito pequenas virem borrão em vez de detalhe útil.
+
+### 5. Classificação do tipo de placa
+
+A etapa de classificação pode ocorrer de duas formas:
+
+- pelo modelo YOLO de classificação;
+- por análise de cor da faixa azul do Mercosul.
+
+A função `classificar_tipo_placa()` usa o modelo de classificação.
+
+A função `classificar_placa_por_cor()` em [Functions/classificar_placa_por_cor.py](Functions/classificar_placa_por_cor.py) usa uma heurística de cor em HSV para identificar a faixa azul superior das placas Mercosul.
+
+Se a classificação por cor for ativada, o pipeline faz fallback para o modelo YOLO quando a confiança da cor não é suficiente.
+
+### 6. Leitura dos caracteres
+
+A função `detectar_e_ler_caracteres()` em [pipeline.py](pipeline.py) escolhe o modelo de caracteres com base no tipo da placa:
+
+- Mercosul: modelo PIV;
+- Antigo: modelo RENAVAM.
+
+Depois disso, o pipeline:
+
+- roda a inferência dos caracteres;
+- converte a saída em JSON;
+- chama `ordenar_deteccoes_por_x()`;
+- monta a string final;
+- valida a placa com regex.
+
+Esse ponto é importante: a ordenação não é apenas por X puro. Para placas de duas linhas, a leitura precisa respeitar primeiro a linha de cima e depois a de baixo.
+
+## Como a Ordenação Funciona
+
+A função `ordenar_deteccoes_por_x()` em [Functions/ordenar_deteccoes_por_x.py](Functions/ordenar_deteccoes_por_x.py) faz a montagem da placa final a partir das detecções individuais.
+
+Regras atuais:
+
+- placas de uma linha: leitura da esquerda para a direita;
+- placas de duas linhas: primeiro a linha superior, depois a inferior;
+- dentro de cada linha: esquerda para a direita;
+- a separação entre linhas usa agrupamento simples em `y`, com tolerância para pequenas inclinações.
+
+Isso foi ajustado para o caso de moto Mercosul, cujo formato visual é em duas linhas, mas a sequência lógica continua sendo `LLLNLNN`.
+
+## Padrões de Placa Aceitos
+
+### Mercosul
+
+Formato lógico esperado:
+
+- `LLLNLNN`
+
+Exemplo:
+
+- `ABC1D23`
+
+Leitura visual na moto:
+
+- linha de cima: `LLL`
+- linha de baixo: `NLNN`
+
+### Antigo
+
+Formato esperado:
+
+- `LLLNNNN`
+
+Exemplo:
+
+- `ABC1234`
+
+### Significado dos símbolos
+
+- `L` = letra `A-Z`
+- `N` = número `0-9`
+
+## Validação de Placa
+
+A validação final está em [Functions/validar_placa_mercosul.py](Functions/validar_placa_mercosul.py).
+
+Essa função:
+
+- normaliza a string para maiúsculas;
+- compara com regex estrito;
+- retorna a placa validada ou `False`.
+
+Importante:
+
+- a função `validar_placa()` é a validação final de produção;
+- a função `validar_com_tolerancia()` em [Functions/validar_placa_tolerancia.py](Functions/validar_placa_tolerancia.py) existe apenas para logging e métricas;
+- o pipeline não aceita uma correção “sugerida” como placa válida.
+
+## Estrutura do Projeto
+
+```text
+Pipeline-Deteccao/
+├── pipeline.py
+├── main.py
+├── README.md
+├── Dataset/
+│   └── Test/
+├── Functions/
+│   ├── cache_modelos.py
+│   ├── classificar_placa_por_cor.py
+│   ├── corrigir_perspectiva.py
+│   ├── crop_placa.py
+│   ├── is_placa_dentro_do_carro.py
+│   ├── melhorar_qualidade_placa.py
+│   ├── ordenar_deteccoes_por_x.py
+│   ├── validar_placa_mercosul.py
+│   └── validar_placa_tolerancia.py
+├── Models/
+│   ├── V8/
+│   ├── V11/
+│   └── V26/
+├── crops_placas/
+├── crops_debug/
+├── Notebooks/
+└── Test/
+    ├── analisar_classificacao.py
+    └── analisar_resultados.py
+```
+
+## Arquivos e Responsabilidades
+
+### `pipeline.py`
+
+É o orquestrador principal do sistema.
+
+Funções principais:
+
+- `detectar_e_validar_placa()`;
+- `classificar_tipo_placa()`;
+- `detectar_e_ler_caracteres()`;
+- `processar_placa()`;
+- `PlacaForaDoCarroException`.
+
+Ele centraliza o fluxo de ponta a ponta.
+
+### `main.py`
+
+É a interface de teste manual do projeto.
+
+Ele permite:
+
+- processar todo o diretório `Dataset/Test`;
+- processar apenas um subconjunto;
+- processar uma imagem específica;
+- ativar debug de pré-processamento;
+- escolher classificação por modelo ou por cor.
+
+### `Functions/cache_modelos.py`
+
+Implementa cache global dos modelos YOLO.
+
+Funções:
+
+- `carregar_modelo_com_cache()`;
+- `limpar_cache()`;
+- `listar_modelos_em_cache()`.
+
+O objetivo é evitar recarregar `.pt` a cada imagem.
+
+Observação importante:
+
+- há um aviso no código para lembrar a migração para YOLOv26;
+- quando a troca definitiva acontecer, é prudente revisar a assinatura de `YOLO(...)`.
+
+### `Functions/corrigir_perspectiva.py`
+
+Corrige a inclinação da placa quando a geometria sugerir que isso vai ajudar.
+
+Principais funções:
+
+- `precisa_correcao_perspectiva()`;
+- `corrigir_perspectiva_placa()`;
+- `ordenar_pontos()`;
+- `calcular_dimensoes_warp()`.
+
+### `Functions/melhorar_qualidade_placa.py`
+
+Aplica pré-processamento visual:
+
+- `aplicar_melhorias_condicionais()`;
+- `upscale_e_melhorar_contraste()`;
+- `redimensionar_para_tamanho_fixo()`.
+
+### `Functions/classificar_placa_por_cor.py`
+
+Usa a faixa azul superior do Mercosul como sinal para classificação por cor.
+
+Funções:
+
+- `calcular_percentual_azul()`;
+- `classificar_placa_por_cor()`.
+
+### `Functions/ordenar_deteccoes_por_x.py`
+
+Converte detecções individuais em uma string de leitura ordenada.
+
+Isso é crítico para placas de duas linhas, como motos Mercosul.
+
+### `Functions/validar_placa_mercosul.py`
+
+Validação final via regex para Mercosul e padrão antigo.
+
+### `Functions/validar_placa_tolerancia.py`
+
+Ferramenta auxiliar para análise de erros comuns de OCR.
+
+Não deve ser usada para aceitar placa inválida em produção.
+
+### `Functions/crop_placa.py`
+
+Recorta a região da placa a partir da bounding box detectada.
+
+Foi deixada robusta para imagens coloridas e grayscale.
+
+### `Functions/is_placa_dentro_do_carro.py`
+
+Valida se a placa está contida na bbox do carro.
+
+## Saída do Pipeline
+
+`processar_placa()` retorna um dicionário com informações completas da inferência.
+
+Exemplo resumido:
 
 ```json
 {
@@ -133,165 +341,175 @@ O pipeline retorna um dicionário com informações detalhadas:
   "tipo": "mercosul",
   "valida": true,
   "confianca": {
-    "deteccao_placa": 0.950,
-    "classificacao": 0.880,
-    "caracteres_media": 0.920
+    "deteccao_placa": 0.95,
+    "classificacao": 0.88,
+    "caracteres_media": 0.92
   },
+  "metodo_classificacao": "modelo",
   "coordenadas": {
     "placa_bbox": [x1, y1, x2, y2],
     "carro_bbox": [x1, y1, x2, y2]
   },
   "caracteres_detectados": 7,
-  "timestamp": "2025-11-17 10:30:45",
-  "crop_salvo": "crops_placas/image_crop_20251117_103045.jpg"
+  "timestamp": "2026-06-07 10:30:45",
+  "crop_salvo": "crops_placas/...jpg",
+  "debug_preprocessado": "crops_debug/...jpg",
+  "debug_crop": "crops_debug/...jpg",
+  "analise_ocr": {
+    "foi_corrigida": false,
+    "placa_sugerida": null
+  }
 }
 ```
 
-## Padrões de Placas Suportados
+Campos principais:
 
-### Mercosul (Padrão Atual)
-- **Carros**: LLL1L11 (exemplo: ABC1D23)
-- **Motos**: LLL1L1L (exemplo: ABC1D2E)
+- `placa`: string final lida;
+- `tipo`: `mercosul` ou `antigo`;
+- `valida`: resultado da regex final;
+- `confianca`: dicionário de confiança por etapa;
+- `metodo_classificacao`: `modelo`, `cor` ou `modelo (fallback)`;
+- `coordenadas`: bbox da placa e do carro;
+- `caracteres_detectados`: quantidade de caracteres na leitura final;
+- `crop_salvo`: caminho do crop original, quando habilitado;
+- `debug_preprocessado`: crop após perspectiva + melhorias;
+- `debug_crop`: crop original com overlay de debug;
+- `analise_ocr`: anotação apenas analítica sobre possíveis confusões.
 
-### Antigas
-- **Padrão**: LLL1111 (exemplo: ABC1234)
+## Como Usar
 
-Onde:
-- L = Letra (A-Z)
-- 1 = Número (0-9)
+### Processar uma imagem em código
 
-## Detalhes Técnicos
+```python
+from pipeline import processar_placa
 
-### Pipeline de Processamento
+resultado = processar_placa(
+    "Dataset/Test/010_jpeg_jpg.rf.56b9af1c2fd7867818b374fccedced72.jpg",
+    salvar_crop=True,
+    debug_preprocessamento=True,
+    usar_classificacao_cor=False,
+)
 
-#### Etapa 1: Detecção e Validação
-- Carrega modelo de detecção (com cache para evitar recarregamento)
-- Executa inferência com modelo de detecção de placas
-- Identifica bounding boxes de placa e veículo
-- Valida se a placa está posicionada dentro do veículo
-- Extrai (crop) a região da placa
+print(resultado["placa"])
+print(resultado["tipo"])
+print(resultado["valida"])
+```
 
-#### Etapa 2: Pré-processamento (Condicional)
-- **Correção de Perspectiva**: Detecta contornos e aplica transformação de perspectiva se a placa estiver inclinada
-- **Upscaling Condicional**: Aplica apenas se:
-  - Crop menor que 200px de largura OU
-  - Confiança da detecção menor que 0.75
-- **Melhorias de Qualidade**: Upscaling para 320x100px, sharpening, CLAHE, filtro bilateral
+### Processar em lote
 
-#### Etapa 3: Classificação
-- Carrega modelo de classificação (com cache)
-- Classifica a placa cropada usando modelo de classificação
-- Determina se é padrão Mercosul ou Antigo
-- Retorna confiança da classificação
+```bash
+python main.py
+```
 
-#### Etapa 4: Leitura de Caracteres
-- Carrega modelo apropriado baseado no tipo de placa (com cache)
-- Detecta caracteres individuais
-- Ordena caracteres por coordenada X (esquerda para direita)
-- Valida formato usando expressões regulares
-- Opcionalmente analisa confusões de OCR para métricas (apenas para logging)
+O menu do `main.py` permite:
 
-### Tratamento de Erros
+1. processar todas as imagens do `Dataset/Test`;
+2. processar apenas as primeiras 10 imagens;
+3. processar uma imagem específica;
+4. processar com debug de pré-processamento.
 
-O pipeline implementa tratamento robusto de exceções:
+## Debug e Artefatos Gerados
 
-- `PlacaForaDoCarroException`: Placa detectada fora do veículo
-- `ValueError`: Falha na detecção de placa ou veículo
-- Erros gerais são capturados e registrados nos relatórios
+### `crops_placas/`
 
-### Métricas e Relatórios
+Guarda o crop bruto da placa, antes do pré-processamento.
 
-Os resultados do processamento em lote incluem:
+Uso principal:
 
-- Taxa de sucesso/falha
-- Quantidade de placas válidas e inválidas
-- Erros de detecção
-- Placas fora do veículo
-- Confiança média das detecções (detecção, classificação, caracteres)
-- Análise de confusões de OCR (apenas para logging, não aceita placas inválidas)
-- Relatório completo exportado em JSON (`resultados_pipeline.json`)
+- inspecionar a qualidade do recorte;
+- comparar entrada do OCR;
+- revisar casos de baixa confiança.
 
-### Considerações Importantes
+### `crops_debug/`
 
-1. **Cache de Modelos**: Os modelos são carregados apenas uma vez por sessão. Para limpar o cache manualmente:
-   ```python
-   from Functions.cache_modelos import limpar_cache
-   limpar_cache()
-   ```
+Guarda imagens com overlay textual do estágio de processamento.
 
-2. **Validação com Tolerância**: A função `validar_com_tolerancia()` é **APENAS para análise de métricas**. O pipeline sempre retorna `valida=False` para placas que não correspondem exatamente ao regex, mesmo que sejam "quase válidas".
+Normalmente há dois arquivos por imagem:
 
-3. **Upscaling Condicional**: Para desabilitar melhorias de qualidade (útil em benchmarks):
-   ```python
-   # Em pipeline.py, comentar a linha:
-   # crop_img = aplicar_melhorias_condicionais(crop_img, conf_deteccao)
-   ```
+- crop original anotado;
+- crop pré-processado anotado.
 
-4. **NumPy 2.x**: O projeto usa `np.int32` em vez de `np.int0` (deprecated) para compatibilidade com NumPy 2.x
+Isso ajuda a ver visualmente se perspectiva, upscale e contraste melhoraram ou pioraram o caso.
 
-## Debug e Análise
+## Scripts de Análise
 
-As imagens cropadas das placas são automaticamente salvas no diretório `crops_placas/` quando o parâmetro `salvar_crop=True` é utilizado. Isso permite:
+Na pasta `Test/` existem dois scripts de análise:
 
-- Análise visual da qualidade do crop
-- Verificação da entrada dos modelos de detecção de caracteres
-- Debug de problemas de baixa confiança
-- Validação da detecção de placas
+- `analisar_resultados.py`;
+- `analisar_classificacao.py`.
+
+Eles comparam resultados de experimentos e ajudam a entender:
+
+- taxa de sucesso;
+- quantas placas foram válidas;
+- quantas ficaram vazias;
+- quantas sofreram fallback;
+- distribuição de confiança;
+- diferenças entre abordagem por modelo e por cor.
+
+Esses scripts esperam os JSONs gerados pelo pipeline e foram deixados mais tolerantes a mudanças de campos.
 
 ## Performance
 
-### Benchmarks
+O projeto usa cache de modelos para evitar carregamento repetido.
 
-Com o sistema de cache implementado, o pipeline apresenta:
+Com isso, o comportamento esperado é:
 
-- **Primeira imagem processada**: ~3 segundos (carregamento inicial dos 3-4 modelos)
-- **Imagens subsequentes**: ~50ms (modelos mantidos em memória)
-- **Speedup do cache**: ~60x mais rápido após primeira inferência
-- **Economia com upscaling condicional**: 20-40ms economizados quando não necessário
+- primeira execução mais lenta, porque os modelos são carregados;
+- execuções seguintes mais rápidas, porque os modelos ficam em memória.
 
-### Otimizações Aplicadas
+O pré-processamento também é condicional:
 
-1. **Cache Global de Modelos**: Mantém modelos YOLO carregados em `_CACHE_MODELOS` evitando recarregamento
-2. **Processamento Condicional**: Aplicação seletiva de melhorias baseada em heurísticas
-3. **Resolução Otimizada**: Upscaling para 320x100px (ideal para input YOLO de 640x640)
+- crops bons não sofrem alterações desnecessárias;
+- crops pequenos ou de baixa confiança passam por mais tratamento;
+- placas já boas tendem a seguir quase intactas.
 
 ## Tecnologias Utilizadas
 
-- **Python 3.11**
-- **Ultralytics YOLOv8**: Framework para detecção de objetos e classificação
-- **OpenCV**: Processamento e manipulação de imagens (warpPerspective, CLAHE, bilateral filter)
-- **NumPy**: Operações numéricas, arrays e transformações geométricas
+- Python 3.11;
+- Ultralytics YOLO;
+- OpenCV;
+- NumPy;
+- JSON para persistência de resultados.
 
-## Estrutura Modular
+## Modelos Atualmente Referenciados
 
-O código foi desenvolvido com arquitetura modular para facilitar manutenção e extensibilidade:
+Os caminhos atuais do código ainda misturam modelos antigos e de transição.
 
-- **Funções independentes**: Cada etapa do pipeline é uma função separada no diretório `Functions/`
-- **Reutilização**: Funções auxiliares em módulos dedicados com responsabilidades únicas
-- **Configurabilidade**: Parâmetros ajustáveis para caminhos de modelos e thresholds de confiança
-- **Testabilidade**: Fácil teste de componentes individuais
-- **Separação de Concerns**: Pipeline principal ([pipeline.py](pipeline.py)) orquestra funções especializadas
+Isso é intencional por enquanto.
 
-### Módulos Principais
+Referências atuais mais comuns:
 
-| Módulo | Responsabilidade | Quando Usar |
-|--------|------------------|-------------|
-| `cache_modelos.py` | Gerenciamento de cache de modelos YOLO | Sempre (automático) |
-| `corrigir_perspectiva.py` | Correção de distorção angular | Placas inclinadas ou com perspectiva |
-| `melhorar_qualidade_placa.py` | Upscaling e melhoria de contraste | Crops pequenos ou baixa confiança |
-| `validar_placa_tolerancia.py` | Análise de confusões de OCR | Apenas para métricas/análise de dataset |
-| `crop_placa.py` | Extração da região da placa | Sempre após detecção |
-| `is_placa_dentro_do_carro.py` | Validação de posicionamento | Sempre após detecção |
-| `ordenar_deteccoes_pox_x.py` | Ordenação de caracteres | Sempre após detecção de caracteres |
-| `validar_placa_mercosul.py` | Validação regex (produção) | Sempre (validação final estrita) |
+- detecção: `Models/V26/V26Nano/Nano_Dataset_Matheus_Car_Plate.pt`;
+- classificação: `Models/V26/V26Nano/renavam_piv_classification.pt`;
+- caracteres Mercosul: `Models/V26/V26Nano/Nano_MERCOSUL-NEW.pt`;
+- caracteres antigo: `Models/V26/V26Nano/Nano_Plate_Characters_RENAVAM.pt`.
+
+Quando a migração final para YOLOv26 estiver concluída, a documentação pode ser simplificada e os caminhos padronizados.
+
+## Observações Importantes
+
+1. `validar_com_tolerancia()` existe só para análise de métricas e logging.
+2. O pipeline não deve aceitar correções sugeridas como placa válida.
+3. A correção de perspectiva foi mantida conservadora para não deformar crops ruins.
+4. A ordenação por leitura de moto foi ajustada para considerar duas linhas.
+5. O projeto foi organizado para facilitar comparação entre abordagens e futuros testes com YOLOv26.
 
 ## Contribuindo
 
-Este projeto foi desenvolvido como parte de um TCC em Visão Computacional. Sugestões e melhorias são bem-vindas.
+Este projeto nasceu de um TCC em Visão Computacional e segue em evolução.
+
+Se você quiser contribuir, os pontos mais úteis costumam ser:
+
+- melhorar a robustez da detecção;
+- refinar a leitura dos caracteres;
+- comparar modelos de diferentes versões;
+- automatizar métricas de avaliação;
+- consolidar a migração para YOLOv26.
 
 ## Licença
 
-Este projeto foi desenvolvido para fins educacionais e de pesquisa.
+Este projeto é destinado a fins educacionais e de pesquisa.
 
 ## Contato
 
