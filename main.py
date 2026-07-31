@@ -24,12 +24,22 @@ def processar_diretorio_teste(diretorio_test="Dataset/Test", limite=None, debug_
         print(f"Erro: Diretório '{diretorio_test}' não encontrado!")
         return
     
-    # Listar todas as imagens
+    # ======================================================================
+    # ORDEM DAS IMAGENS
+    #
+    # Aqui eu ordeno explicitamente os arquivos antes de mandar para o
+    # pipeline, para o processamento ficar previsível e fácil de comparar.
+    # Se depois você quiser voltar ao comportamento original, basta comentar
+    # este bloco inteiro e voltar para a versão com os.listdir direto.
+    # ======================================================================
     extensoes_validas = ('.jpg', '.jpeg', '.png')
-    imagens = [
-        f for f in os.listdir(diretorio_test) 
-        if f.lower().endswith(extensoes_validas)
-    ]
+    imagens = sorted(
+        [
+            f for f in os.listdir(diretorio_test)
+            if f.lower().endswith(extensoes_validas)
+        ],
+        key=lambda nome: int(Path(nome).stem),
+    )
     
     if not imagens:
         print(f"Nenhuma imagem encontrada em '{diretorio_test}'")
@@ -66,11 +76,12 @@ def processar_diretorio_teste(diretorio_test="Dataset/Test", limite=None, debug_
                 caminho_completo, 
                 salvar_crop=True,
                 debug_preprocessamento=debug_preprocessamento,
-                usar_classificacao_cor=usar_classificacao_cor
+                usar_classificacao_cor=usar_classificacao_cor,
+                indice_saida=idx
             )
             
             # Exibir resultado
-            print(f"   Placa detectada: {resultado['placa']}")
+            print(f"   Placa detectada: {resultado['valida'] if resultado['valida'] else resultado['placa']}")
             print(f"   Tipo: {resultado['tipo']}")
             print(f"   Classificação via: {resultado['metodo_classificacao']}")
             print(f"   Válida: {'Sim ✓' if resultado['valida'] else 'Não ✗'}")
@@ -124,10 +135,10 @@ def processar_diretorio_teste(diretorio_test="Dataset/Test", limite=None, debug_
     print("RESUMO DO PROCESSAMENTO")
     print("=" * 80)
     print(f"Total de imagens: {total}")
-    print(f"Sucessos: {sucessos} ({sucessos/total*100:.1f}%)")
+    print(f"Sucessos na detecçao carro-placa: {sucessos} ({sucessos/total*100:.1f}%)")
     print(f"Falhas: {falhas} ({falhas/total*100:.1f}%)")
     print()
-    print(f"Placas válidas: {placas_validas}")
+    print(f"Placas válidas: {placas_validas} ({placas_validas/sucessos*100:.1f}%)")
     print(f"Placas inválidas: {placas_invalidas}")
     print(f"Placas fora do carro: {placas_fora_carro}")
     print(f"Erros de detecção: {erros_deteccao}")
@@ -166,7 +177,8 @@ def processar_imagem_unica(caminho_imagem, debug_preprocessamento=False, usar_cl
             caminho_imagem, 
             salvar_crop=True,
             debug_preprocessamento=debug_preprocessamento,
-            usar_classificacao_cor=usar_classificacao_cor
+            usar_classificacao_cor=usar_classificacao_cor,
+            indice_saida=1
         )
         
         print("\nPROCESSAMENTO CONCLUÍDO COM SUCESSO!")

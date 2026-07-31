@@ -7,10 +7,10 @@ import cv2
 import numpy as np
 import logging
 from datetime import datetime
-from Functions.is_placa_dentro_do_carro import is_placa_dentro_do_carro
+from Functions.is_placa_dentro_do_carro import calcular_score_compatibilidade, is_placa_dentro_do_carro
 from Functions.crop_placa import crop_placa
 from Functions.ordenar_deteccoes_por_x import ordenar_deteccoes_por_x
-from Functions.validar_placa_mercosul import validar_placa
+from Functions.validar_placa_mercosul import corrigir_placa
 from Functions.cache_modelos import carregar_modelo_com_cache
 from Functions.validar_placa_tolerancia import validar_com_tolerancia
 from Functions.melhorar_qualidade_placa import aplicar_melhorias_condicionais
@@ -64,14 +64,14 @@ def _anotar_imagem_com_texto(imagem, linhas_texto):
     return img_out
 
 
-def detectar_e_validar_placa(imagem, modelo_deteccao):
+def detectar_e_validar_placa(imagem, modelo_deteccao, indice_saida=None):
     """
     Etapa 1: Detecta placa e carro, valida posição e retorna crop da placa
     
     Args:
         imagem: Imagem original (numpy array)
         modelo_deteccao: Modelo YOLO de detecção carregado
-        
+        indice_saida: Índice numérico usado para nomear a pasta de saída do YOLO
     Returns:
         tuple: (imagem_placa_cropada, placa_bbox, carro_bbox, confianca_placa)
         
@@ -79,31 +79,60 @@ def detectar_e_validar_placa(imagem, modelo_deteccao):
         PlacaForaDoCarroException: Se a placa não estiver dentro do carro
         ValueError: Se placa ou carro não forem detectados
     """
-    # Inferência do modelo de detecção
-    results = modelo_deteccao(imagem, verbose=False, save_crop=True, show_conf=True, show_boxes=True, show_labels=True, save_txt=True, save=True)
     
+    # Inferência do modelo de detecção
+    nome_saida_placa_carro = f"{indice_saida}_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}" if indice_saida is not None else f"predict_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
+    results = modelo_deteccao(
+        imagem,
+        verbose=False,
+        save_crop=True,
+        show_conf=True,
+        show_boxes=True,
+        show_labels=True,
+        save_txt=True,
+        save=True,
+        project="runs/detect/placa_carro",
+        name=nome_saida_placa_carro,
+        exist_ok=False,
+    )
     # Extrair detecções
     deteccoes = results[0].boxes
-    
-    placa_bbox = None
-    carro_bbox = None
-    confianca_placa = 0.0
-    
+
+    carros = []
+    placas = []
+
     # Procurar por placa e carro nas detecções
     for i, box in enumerate(deteccoes):
         classe_id = int(box.cls[0])
         classe_nome = results[0].names[classe_id].lower()
         coords = box.xyxy[0].cpu().numpy()
         confianca = float(box.conf[0])
-        
-        # Fazer validação aqui para garantir que eu pego so a bounding box maior, com a maior confiança
-
 
         if 'placa' in classe_nome or 'plate' in classe_nome:
-            placa_bbox = coords
-            confianca_placa = confianca
+            placas.append((confianca, coords))
         elif 'car' in classe_nome or 'carro' in classe_nome:
-            carro_bbox = coords
+            carros.append((confianca, coords))
+
+    placa_bbox = None
+    carro_bbox = None
+    confianca_placa = 0.0
+    score_compatibilidade = 0.0
+
+    if placas and carros:
+        melhor_par = None
+        melhor_score = -1.0
+
+        for confianca_carro, carro in carros:
+            for confianca_placa_cand, placa in placas:
+                score_geom = calcular_score_compatibilidade(carro, placa, tolerancia_percentual=0.05)
+                score_total = score_geom + (0.01 * confianca_carro) + (0.01 * confianca_placa_cand)
+
+                if score_total > melhor_score:
+                    melhor_score = score_total
+                    melhor_par = (confianca_placa_cand, placa, carro, score_geom)
+
+        if melhor_par is not None:
+            confianca_placa, placa_bbox, carro_bbox, score_compatibilidade = melhor_par
     
     # Validações
     if placa_bbox is None:
@@ -113,7 +142,10 @@ def detectar_e_validar_placa(imagem, modelo_deteccao):
         raise ValueError("Nenhum carro foi detectado na imagem")
     
     # Validar se a placa está dentro do carro
-    if not is_placa_dentro_do_carro(carro_bbox, placa_bbox):
+    if score_compatibilidade == 0.0:
+        score_compatibilidade = calcular_score_compatibilidade(carro_bbox, placa_bbox, tolerancia_percentual=0.05)
+
+    if score_compatibilidade < 0.35:
         raise PlacaForaDoCarroException("A placa detectada não está dentro do carro")
     
     # Fazer o crop da placa
@@ -170,7 +202,21 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
         padrao_validacao = "mercosul"
     
     # Inferência do modelo de detecção de caracteres
-    results = modelo_caracteres(imagem_placa, verbose=True)
+    nome_saida_caracteres = f"predict_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
+    results = modelo_caracteres(
+        imagem_placa, 
+        verbose=False,
+        show_conf=True,
+        show_boxes=True,
+        show_labels=True,
+        save=True,
+        end2end=False,
+        iou=0.45,
+        save_txt=True,
+        project="runs/detect/placa_caracteres",
+        name=nome_saida_caracteres,
+        exist_ok=False,
+    )
     
     # Converter para JSON
     json_deteccoes = results[0].to_json()
@@ -179,7 +225,7 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
     placa_string = ordenar_deteccoes_por_x(json_deteccoes)
     
     # Validar com regex
-    valida = validar_placa(placa_string, padrao=padrao_validacao)
+    valida = corrigir_placa(placa_string, padrao=padrao_validacao)
     
     # Calcular confiança média dos caracteres
     if len(results[0].boxes) > 0:
@@ -188,6 +234,8 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
     else:
         confianca_media = 0.0
     
+    print('-------------------------------------------------------' + json_deteccoes + '-------------------------------------------------------')
+
     return placa_string, valida, confianca_media
 
 
@@ -207,7 +255,8 @@ def processar_placa(imagem_path,
                     pasta_crops="crops_placas",
                     debug_preprocessamento=False,
                     pasta_debug="crops_debug",
-                    usar_preprocessamento_classificador=True):
+                    usar_preprocessamento_classificador=True,
+                    indice_saida=None):
     """
     Função principal do pipeline que orquestra todas as etapas
     
@@ -229,7 +278,7 @@ def processar_placa(imagem_path,
         pasta_debug: Pasta onde salvar as imagens de debug
         usar_preprocessamento_classificador: Se False, o classificador Mercosul/Antigo recebe o crop
             ORIGINAL (sem correção de perspectiva / melhorias). O OCR continua usando a imagem pré-processada.
-        
+        indice_saida: Índice numérico usado para nomear a pasta de saída do YOLO
     Returns:
         dict: Dicionário com todas as informações da placa processada
     """
@@ -257,7 +306,7 @@ def processar_placa(imagem_path,
     
     # Etapa 1: Detectar e validar placa
     imagem_placa, placa_bbox, carro_bbox, conf_deteccao = detectar_e_validar_placa(
-        imagem, modelo_deteccao
+        imagem, modelo_deteccao, indice_saida=indice_saida
     )
     
     # Salvar crop original (antes do pré-processamento) se solicitado

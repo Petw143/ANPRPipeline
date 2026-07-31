@@ -18,7 +18,7 @@ _CACHE_MODELOS = {}
 def carregar_modelo_com_cache(caminho, task='detect'):
     """
     Carrega modelo YOLO apenas uma vez e mantém em cache global.
-    Isso evita recarregar modelos a cada inferência (ganho de 60x em velocidade).
+    Isso evita recarregar modelos a cada inferência.
     
     Args:
         caminho (str): Caminho para o arquivo .pt do modelo
