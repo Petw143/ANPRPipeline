@@ -1,0 +1,7 @@
+tamanho,hsv_only,fallback_yolo,desconhecido,total_hsv_execucoes,percentual_hsv_only,percentual_fallback
+S,9,1,0,10,90.0,10.0
+N,8,2,0,10,80.0,20.0
+M,9,1,0,10,90.0,10.0
+L,9,1,0,10,90.0,10.0
+X,9,1,0,10,90.0,10.0
+M-N-M-M,9,1,0,10,90.0,10.0

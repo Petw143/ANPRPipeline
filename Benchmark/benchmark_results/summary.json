@@ -1,0 +1,561 @@
+{
+  "images": [
+    "Dataset\\Test\\1.jpg",
+    "Dataset\\Test\\2.jpg",
+    "Dataset\\Test\\3.jpg",
+    "Dataset\\Test\\4.jpg",
+    "Dataset\\Test\\5.jpg",
+    "Dataset\\Test\\6.jpg",
+    "Dataset\\Test\\7.jpg",
+    "Dataset\\Test\\8.jpg",
+    "Dataset\\Test\\9.jpg",
+    "Dataset\\Test\\10.jpg"
+  ],
+  "n_images": 10,
+  "crop": "gerado pelo pipeline em memória",
+  "models_dir": "Models\\V26",
+  "sizes": {
+    "S": "V26Small",
+    "N": "V26Nano",
+    "M": "V26Medium",
+    "L": "V26Large",
+    "X": "V26ExtraLarge"
+  },
+  "model_files": {
+    "detection": "detection.pt",
+    "mercosur": "mercosur.pt",
+    "renavam": "renavam.pt",
+    "classifier": "classification.pt"
+  },
+  "measurements_per_configuration": 10,
+  "warmup": 3,
+  "interleaved": true,
+  "order_balancing": true,
+  "seed": 42,
+  "mode_order": "alternating_per_image",
+  "pipeline_configuration_order": "shuffled_per_image",
+  "model_count": 20,
+  "pipeline_measured": true,
+  "pipeline_modes": [
+    "yolo",
+    "hsv"
+  ],
+  "pipeline_configurations": {
+    "homogeneous": [
+      "S",
+      "N",
+      "M",
+      "L",
+      "X"
+    ],
+    "final": "M-N-M-M",
+    "final_configuration": {
+      "detection": "M",
+      "classifier": "N",
+      "mercosur": "M",
+      "renavam": "M"
+    }
+  },
+  "results": [
+    {
+      "tipo": "modelo",
+      "familia": "detection",
+      "tamanho": "S",
+      "modelo": "detection_S",
+      "n": 10,
+      "media_ms": 41.5915,
+      "desvio_padrao_ms": 5.284,
+      "min_ms": 35.2177,
+      "max_ms": 50.1098
+    },
+    {
+      "tipo": "modelo",
+      "familia": "mercosur",
+      "tamanho": "S",
+      "modelo": "mercosur_S",
+      "n": 10,
+      "media_ms": 32.2682,
+      "desvio_padrao_ms": 9.2789,
+      "min_ms": 21.6411,
+      "max_ms": 50.1732
+    },
+    {
+      "tipo": "modelo",
+      "familia": "renavam",
+      "tamanho": "S",
+      "modelo": "renavam_S",
+      "n": 10,
+      "media_ms": 26.3887,
+      "desvio_padrao_ms": 4.9729,
+      "min_ms": 18.9997,
+      "max_ms": 35.4687
+    },
+    {
+      "tipo": "modelo",
+      "familia": "classifier",
+      "tamanho": "S",
+      "modelo": "classifier_S",
+      "n": 10,
+      "media_ms": 11.3443,
+      "desvio_padrao_ms": 2.3134,
+      "min_ms": 8.1815,
+      "max_ms": 15.909
+    },
+    {
+      "tipo": "HSV",
+      "familia": "classifier",
+      "tamanho": "",
+      "modelo": "HSV",
+      "n": 50,
+      "media_ms": 0.386,
+      "desvio_padrao_ms": 0.1911,
+      "min_ms": 0.0974,
+      "max_ms": 0.8686
+    },
+    {
+      "tipo": "modelo",
+      "familia": "detection",
+      "tamanho": "N",
+      "modelo": "detection_N",
+      "n": 10,
+      "media_ms": 21.6353,
+      "desvio_padrao_ms": 2.6972,
+      "min_ms": 18.7975,
+      "max_ms": 26.9593
+    },
+    {
+      "tipo": "modelo",
+      "familia": "mercosur",
+      "tamanho": "N",
+      "modelo": "mercosur_N",
+      "n": 10,
+      "media_ms": 20.1004,
+      "desvio_padrao_ms": 5.6945,
+      "min_ms": 13.9642,
+      "max_ms": 29.5276
+    },
+    {
+      "tipo": "modelo",
+      "familia": "renavam",
+      "tamanho": "N",
+      "modelo": "renavam_N",
+      "n": 10,
+      "media_ms": 15.525,
+      "desvio_padrao_ms": 2.6608,
+      "min_ms": 12.0134,
+      "max_ms": 19.7429
+    },
+    {
+      "tipo": "modelo",
+      "familia": "classifier",
+      "tamanho": "N",
+      "modelo": "classifier_N",
+      "n": 10,
+      "media_ms": 7.9103,
+      "desvio_padrao_ms": 1.8273,
+      "min_ms": 5.1614,
+      "max_ms": 10.2839
+    },
+    {
+      "tipo": "modelo",
+      "familia": "detection",
+      "tamanho": "M",
+      "modelo": "detection_M",
+      "n": 10,
+      "media_ms": 94.5849,
+      "desvio_padrao_ms": 14.141,
+      "min_ms": 78.941,
+      "max_ms": 114.0603
+    },
+    {
+      "tipo": "modelo",
+      "familia": "mercosur",
+      "tamanho": "M",
+      "modelo": "mercosur_M",
+      "n": 10,
+      "media_ms": 55.2632,
+      "desvio_padrao_ms": 10.5509,
+      "min_ms": 41.1662,
+      "max_ms": 74.9523
+    },
+    {
+      "tipo": "modelo",
+      "familia": "renavam",
+      "tamanho": "M",
+      "modelo": "renavam_M",
+      "n": 10,
+      "media_ms": 52.1587,
+      "desvio_padrao_ms": 11.0863,
+      "min_ms": 33.5435,
+      "max_ms": 67.4835
+    },
+    {
+      "tipo": "modelo",
+      "familia": "classifier",
+      "tamanho": "M",
+      "modelo": "classifier_M",
+      "n": 10,
+      "media_ms": 18.7461,
+      "desvio_padrao_ms": 3.0682,
+      "min_ms": 14.5505,
+      "max_ms": 25.0149
+    },
+    {
+      "tipo": "modelo",
+      "familia": "detection",
+      "tamanho": "L",
+      "modelo": "detection_L",
+      "n": 10,
+      "media_ms": 123.7772,
+      "desvio_padrao_ms": 17.8311,
+      "min_ms": 100.545,
+      "max_ms": 145.4732
+    },
+    {
+      "tipo": "modelo",
+      "familia": "mercosur",
+      "tamanho": "L",
+      "modelo": "mercosur_L",
+      "n": 10,
+      "media_ms": 69.539,
+      "desvio_padrao_ms": 12.6194,
+      "min_ms": 49.45,
+      "max_ms": 91.8371
+    },
+    {
+      "tipo": "modelo",
+      "familia": "renavam",
+      "tamanho": "L",
+      "modelo": "renavam_L",
+      "n": 10,
+      "media_ms": 66.3832,
+      "desvio_padrao_ms": 12.5669,
+      "min_ms": 43.1129,
+      "max_ms": 79.9801
+    },
+    {
+      "tipo": "modelo",
+      "familia": "classifier",
+      "tamanho": "L",
+      "modelo": "classifier_L",
+      "n": 10,
+      "media_ms": 24.1692,
+      "desvio_padrao_ms": 4.0681,
+      "min_ms": 19.4895,
+      "max_ms": 32.3067
+    },
+    {
+      "tipo": "modelo",
+      "familia": "detection",
+      "tamanho": "X",
+      "modelo": "detection_X",
+      "n": 10,
+      "media_ms": 228.2801,
+      "desvio_padrao_ms": 39.034,
+      "min_ms": 190.3811,
+      "max_ms": 285.4567
+    },
+    {
+      "tipo": "modelo",
+      "familia": "mercosur",
+      "tamanho": "X",
+      "modelo": "mercosur_X",
+      "n": 10,
+      "media_ms": 128.8873,
+      "desvio_padrao_ms": 30.5399,
+      "min_ms": 83.8737,
+      "max_ms": 169.9358
+    },
+    {
+      "tipo": "modelo",
+      "familia": "renavam",
+      "tamanho": "X",
+      "modelo": "renavam_X",
+      "n": 10,
+      "media_ms": 121.7567,
+      "desvio_padrao_ms": 22.5441,
+      "min_ms": 83.2565,
+      "max_ms": 151.1978
+    },
+    {
+      "tipo": "modelo",
+      "familia": "classifier",
+      "tamanho": "X",
+      "modelo": "classifier_X",
+      "n": 10,
+      "media_ms": 40.236,
+      "desvio_padrao_ms": 5.4471,
+      "min_ms": 33.3239,
+      "max_ms": 48.4422
+    },
+    {
+      "tipo": "pipeline",
+      "familia": "end_to_end",
+      "tamanho": "N",
+      "modelo": "pipeline_yolo_N",
+      "n": 10,
+      "media_ms": 58.0987,
+      "desvio_padrao_ms": 9.9017,
+      "min_ms": 42.1431,
+      "max_ms": 72.985
+    },
+    {
+      "tipo": "pipeline",
+      "familia": "end_to_end",
+      "tamanho": "N",
+      "modelo": "pipeline_hsv_N",
+      "n": 10,
+      "media_ms": 52.6134,
+      "desvio_padrao_ms": 5.0731,
+      "min_ms": 46.8702,
+      "max_ms": 60.9406
+    },
+    {
+      "tipo": "pipeline",
+      "familia": "end_to_end",
+      "tamanho": "M",
+      "modelo": "pipeline_yolo_M",
+      "n": 10,
+      "media_ms": 155.3882,
+      "desvio_padrao_ms": 11.9978,
+      "min_ms": 134.2183,
+      "max_ms": 173.7861
+    },
+    {
+      "tipo": "pipeline",
+      "familia": "end_to_end",
+      "tamanho": "M",
+      "modelo": "pipeline_hsv_M",
+      "n": 10,
+      "media_ms": 147.0865,
+      "desvio_padrao_ms": 5.8686,
+      "min_ms": 137.9145,
+      "max_ms": 154.4743
+    },
+    {
+      "tipo": "pipeline",
+      "familia": "end_to_end",
+      "tamanho": "L",
+      "modelo": "pipeline_yolo_L",
+      "n": 10,
+      "media_ms": 201.0111,
+      "desvio_padrao_ms": 13.3784,
+      "min_ms": 178.0505,
+      "max_ms": 222.6157
+    },
+    {
+      "tipo": "pipeline",
+      "familia": "end_to_end",
+      "tamanho": "L",
+      "modelo": "pipeline_hsv_L",
+      "n": 10,
+      "media_ms": 175.4901,
+      "desvio_padrao_ms": 10.56,
+      "min_ms": 162.3657,
+      "max_ms": 191.6441
+    },
+    {
+      "tipo": "pipeline",
+      "familia": "end_to_end",
+      "tamanho": "X",
+      "modelo": "pipeline_yolo_X",
+      "n": 10,
+      "media_ms": 341.6998,
+      "desvio_padrao_ms": 24.67,
+      "min_ms": 303.5802,
+      "max_ms": 375.5516
+    },
+    {
+      "tipo": "pipeline",
+      "familia": "end_to_end",
+      "tamanho": "X",
+      "modelo": "pipeline_hsv_X",
+      "n": 10,
+      "media_ms": 311.7201,
+      "desvio_padrao_ms": 19.0771,
+      "min_ms": 284.6552,
+      "max_ms": 340.5909
+    },
+    {
+      "tipo": "pipeline",
+      "familia": "end_to_end",
+      "tamanho": "M-N-M-M",
+      "modelo": "pipeline_yolo_M-N-M-M",
+      "n": 10,
+      "media_ms": 150.6144,
+      "desvio_padrao_ms": 15.497,
+      "min_ms": 125.8468,
+      "max_ms": 183.1674
+    },
+    {
+      "tipo": "pipeline",
+      "familia": "end_to_end",
+      "tamanho": "M-N-M-M",
+      "modelo": "pipeline_hsv_M-N-M-M",
+      "n": 10,
+      "media_ms": 142.5014,
+      "desvio_padrao_ms": 13.1582,
+      "min_ms": 124.1528,
+      "max_ms": 169.6837
+    },
+    {
+      "tipo": "pipeline",
+      "familia": "end_to_end",
+      "tamanho": "S",
+      "modelo": "pipeline_yolo_S",
+      "n": 10,
+      "media_ms": 86.9988,
+      "desvio_padrao_ms": 12.7009,
+      "min_ms": 65.0465,
+      "max_ms": 104.8705
+    },
+    {
+      "tipo": "pipeline",
+      "familia": "end_to_end",
+      "tamanho": "S",
+      "modelo": "pipeline_hsv_S",
+      "n": 10,
+      "media_ms": 75.9784,
+      "desvio_padrao_ms": 7.8149,
+      "min_ms": 69.784,
+      "max_ms": 96.6098
+    }
+  ],
+  "hsv_vs_yolo_stage": [
+    {
+      "tamanho": "S",
+      "yolo_ms": 11.3443,
+      "hsv_ms": 0.386,
+      "diferenca_ms": 10.9583,
+      "reducao_percentual": 96.5974
+    },
+    {
+      "tamanho": "N",
+      "yolo_ms": 7.9103,
+      "hsv_ms": 0.386,
+      "diferenca_ms": 7.5243,
+      "reducao_percentual": 95.1203
+    },
+    {
+      "tamanho": "M",
+      "yolo_ms": 18.7461,
+      "hsv_ms": 0.386,
+      "diferenca_ms": 18.3601,
+      "reducao_percentual": 97.9409
+    },
+    {
+      "tamanho": "L",
+      "yolo_ms": 24.1692,
+      "hsv_ms": 0.386,
+      "diferenca_ms": 23.7832,
+      "reducao_percentual": 98.4029
+    },
+    {
+      "tamanho": "X",
+      "yolo_ms": 40.236,
+      "hsv_ms": 0.386,
+      "diferenca_ms": 39.85,
+      "reducao_percentual": 99.0407
+    }
+  ],
+  "pipeline_hsv_vs_yolo": [
+    {
+      "tamanho": "S",
+      "yolo_ms": 86.9988,
+      "hsv_ms": 75.9784,
+      "diferenca_ms": 11.0204,
+      "reducao_percentual": 12.6673
+    },
+    {
+      "tamanho": "N",
+      "yolo_ms": 58.0987,
+      "hsv_ms": 52.6134,
+      "diferenca_ms": 5.4853,
+      "reducao_percentual": 9.4413
+    },
+    {
+      "tamanho": "M",
+      "yolo_ms": 155.3882,
+      "hsv_ms": 147.0865,
+      "diferenca_ms": 8.3017,
+      "reducao_percentual": 5.3426
+    },
+    {
+      "tamanho": "L",
+      "yolo_ms": 201.0111,
+      "hsv_ms": 175.4901,
+      "diferenca_ms": 25.521,
+      "reducao_percentual": 12.6963
+    },
+    {
+      "tamanho": "X",
+      "yolo_ms": 341.6998,
+      "hsv_ms": 311.7201,
+      "diferenca_ms": 29.9797,
+      "reducao_percentual": 8.7737
+    },
+    {
+      "tamanho": "M-N-M-M",
+      "yolo_ms": 150.6144,
+      "hsv_ms": 142.5014,
+      "diferenca_ms": 8.113,
+      "reducao_percentual": 5.3866
+    }
+  ],
+  "hsv_fallback_summary": [
+    {
+      "tamanho": "S",
+      "hsv_only": 9,
+      "fallback_yolo": 1,
+      "desconhecido": 0,
+      "total_hsv_execucoes": 10,
+      "percentual_hsv_only": 90.0,
+      "percentual_fallback": 10.0
+    },
+    {
+      "tamanho": "N",
+      "hsv_only": 8,
+      "fallback_yolo": 2,
+      "desconhecido": 0,
+      "total_hsv_execucoes": 10,
+      "percentual_hsv_only": 80.0,
+      "percentual_fallback": 20.0
+    },
+    {
+      "tamanho": "M",
+      "hsv_only": 9,
+      "fallback_yolo": 1,
+      "desconhecido": 0,
+      "total_hsv_execucoes": 10,
+      "percentual_hsv_only": 90.0,
+      "percentual_fallback": 10.0
+    },
+    {
+      "tamanho": "L",
+      "hsv_only": 9,
+      "fallback_yolo": 1,
+      "desconhecido": 0,
+      "total_hsv_execucoes": 10,
+      "percentual_hsv_only": 90.0,
+      "percentual_fallback": 10.0
+    },
+    {
+      "tamanho": "X",
+      "hsv_only": 9,
+      "fallback_yolo": 1,
+      "desconhecido": 0,
+      "total_hsv_execucoes": 10,
+      "percentual_hsv_only": 90.0,
+      "percentual_fallback": 10.0
+    },
+    {
+      "tamanho": "M-N-M-M",
+      "hsv_only": 9,
+      "fallback_yolo": 1,
+      "desconhecido": 0,
+      "total_hsv_execucoes": 10,
+      "percentual_hsv_only": 90.0,
+      "percentual_fallback": 10.0
+    }
+  ]
+}

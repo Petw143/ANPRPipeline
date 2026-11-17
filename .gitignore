@@ -66,25 +66,13 @@ Colab_V26/
 Colab_V26/weights/
 Colab_V26/results.csv
 
-# Model files (opcional - remova se quiser versionar os modelos)
-!Models/
-!Models/V11/
-!Models/V11/V11Nano/
-!Models/V11/V11Nano/**
-!Models/V26/
-!Models/V26/V26Nano/
-!Models/V26/V26Nano/**
-!Models/V8/
-!Models/V8/V8Nano/
-!Models/V8/V8Nano/**
-Models/V11/V11ExtraLarge/
-Models/V11/V11Medium/
-Models/V26/V26ExtraLarge/
-Models/V26/V26Medium/
-Models/V8/V8Medium/
+# Modelos treinados (distribuídos separadamente pelo Google Drive)
+Models/
 
-# Dataset (opcional - remova se quiser versionar o dataset)
-Dataset/
+# Dataset versionado; contém imagens de teste e rótulos
+
+# Artefatos visuais pesados gerados para o artigo
+ACDSA/Imagens/
 
 # Logs
 *.log

@@ -64,7 +64,7 @@ def _anotar_imagem_com_texto(imagem, linhas_texto):
     return img_out
 
 
-def detectar_e_validar_placa(imagem, modelo_deteccao, indice_saida=None):
+def detectar_e_validar_placa(imagem, modelo_deteccao, indice_saida=None, salvar_resultados=True):
     """
     Etapa 1: Detecta placa e carro, valida posição e retorna crop da placa
     
@@ -85,12 +85,12 @@ def detectar_e_validar_placa(imagem, modelo_deteccao, indice_saida=None):
     results = modelo_deteccao(
         imagem,
         verbose=False,
-        save_crop=True,
+        save_crop=salvar_resultados,
         show_conf=True,
         show_boxes=True,
         show_labels=True,
-        save_txt=True,
-        save=True,
+        save_txt=salvar_resultados,
+        save=salvar_resultados,
         project="runs/detect/placa_carro",
         name=nome_saida_placa_carro,
         exist_ok=False,
@@ -180,7 +180,7 @@ def classificar_tipo_placa(imagem_placa, modelo_classificacao):
     return tipo_placa, confianca
 
 
-def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renavam):
+def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renavam, salvar_resultados=True):
     """
     Etapa 3: Detecta caracteres, ordena e valida com regex
     
@@ -209,10 +209,10 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
         show_conf=True,
         show_boxes=True,
         show_labels=True,
-        save=True,
+        save=salvar_resultados,
         end2end=False,
-        iou=0.45,
-        save_txt=True,
+        iou=0.25,
+        save_txt=salvar_resultados,
         project="runs/detect/placa_caracteres",
         name=nome_saida_caracteres,
         exist_ok=False,
@@ -240,23 +240,31 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
 
 
 def processar_placa(imagem_path, 
-                    modelo_deteccao_path="Models/V26/V26Nano/Nano_Dataset_Matheus_Car_Plate.pt",
-                    modelo_classificacao_path="Models/V26/V26Nano/renavam_piv_classification.pt",
-                    modelo_piv_path="Models/V26/V26Nano/Nano_MERCOSUL-NEW.pt",
-                    modelo_renavam_path="Models/V26/V26Nano/Nano_Plate_Characters_RENAVAM.pt",
+                    # Caminhos para os modelos ExtraLarge da YOLO26
+                    modelo_deteccao_path="Models/V26/V26Medium/detection.pt",
+                    modelo_classificacao_path="Models/V26/V26Nano/classification.pt",
+                    modelo_piv_path="Models/V26/V26Medium/mercosur.pt",
+                    modelo_renavam_path="Models/V26/V26Medium/renavam.pt",
+                    # Caminhos para os modelos Nano da YOLO26
+                    #modelo_deteccao_path="Models/V26/V26Nano/Nano_Dataset_Matheus_Car_Plate.pt",
+                    #modelo_classificacao_path="Models/V26/V26Nano/renavam_piv_classification.pt",
+                    #modelo_piv_path="Models/V26/V26Nano/Nano_MERCOSUL-NEW.pt",
+                    #modelo_renavam_path="Models/V26/V26Nano/Nano_Plate_Characters_RENAVAM.pt",
                     # Modelos V11 ExtraLarge
                     #modelo_deteccao_path="Models/V11ExtraLarge/plate_car_detection.pt",
                     #modelo_classificacao_path="Models/V11ExtraLarge/classify_mercosul_renavam.pt",
                     #modelo_piv_path="Models/V11ExtraLarge/mercosul_characters.pt",
                     #modelo_renavam_path="Models\V11ExtraLarge/renavam_characters.pt",
                     usar_classificacao_cor=False,
-                    limiar_confianca_cor=0.0,
+                    limiar_confianca_cor=0.8,
                     salvar_crop=False,
                     pasta_crops="crops_placas",
                     debug_preprocessamento=False,
                     pasta_debug="crops_debug",
                     usar_preprocessamento_classificador=True,
-                    indice_saida=None):
+                    indice_saida=None,
+                    salvar_resultados_yolo=True,
+                    retornar_entradas_benchmark=False):
     """
     Função principal do pipeline que orquestra todas as etapas
     
@@ -306,7 +314,8 @@ def processar_placa(imagem_path,
     
     # Etapa 1: Detectar e validar placa
     imagem_placa, placa_bbox, carro_bbox, conf_deteccao = detectar_e_validar_placa(
-        imagem, modelo_deteccao, indice_saida=indice_saida
+        imagem, modelo_deteccao, indice_saida=indice_saida,
+        salvar_resultados=salvar_resultados_yolo
     )
     
     # Salvar crop original (antes do pré-processamento) se solicitado
@@ -404,7 +413,8 @@ def processar_placa(imagem_path,
     
     # Etapa 3: Detectar e ler caracteres (usando imagem pré-processada)
     placa_string, valida, conf_caracteres = detectar_e_ler_caracteres(
-        imagem_placa_processada, tipo_placa, modelo_piv, modelo_renavam
+        imagem_placa_processada, tipo_placa, modelo_piv, modelo_renavam,
+        salvar_resultados=salvar_resultados_yolo
     )
     
     # Etapa 3.5: Validar com tolerância (APENAS para métricas, não altera resultado)
@@ -448,5 +458,10 @@ def processar_placa(imagem_path,
             "placa_sugerida": placa_sugerida if foi_corrigida else None
         }
     }
+
+    if retornar_entradas_benchmark:
+        resultado["_benchmark_imagem_original"] = imagem
+        resultado["_benchmark_crop_processado"] = imagem_placa_processada
+        resultado["_benchmark_tipo"] = tipo_placa
     
     return resultado

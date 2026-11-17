@@ -7,9 +7,10 @@ import os
 import json
 from pathlib import Path
 from pipeline import processar_placa, PlacaForaDoCarroException
+from Functions.validar_placa_mercosul import validar_placa, corrigir_placa
 
 
-def carregar_rotulos(caminho_rotulos="dataset_rotulos.json"):
+def carregar_rotulos(caminho_rotulos="Dataset/dataset_rotulos.json"):
     """Carrega o arquivo JSON de rótulos/ground-truth"""
     if not os.path.exists(caminho_rotulos):
         print(f"⚠️  Aviso: Arquivo de rótulos '{caminho_rotulos}' não encontrado.")
@@ -23,37 +24,64 @@ def carregar_rotulos(caminho_rotulos="dataset_rotulos.json"):
         return {}
 
 
+def _extrair_placa_do_rotulo(rotulo_esperado):
+    if isinstance(rotulo_esperado, dict):
+        return rotulo_esperado.get("placa", rotulo_esperado.get("string", None))
+    return rotulo_esperado
+
+
+def _extrair_modelo_do_rotulo(rotulo_esperado):
+    if isinstance(rotulo_esperado, dict):
+        modelo = rotulo_esperado.get("modelo")
+        if modelo is not None:
+            return str(modelo).strip().lower()
+    return None
+
+
+def _formatar_modelo(modelo):
+    if modelo is None:
+        return "não informado"
+    return str(modelo).strip().lower()
+
+
 def comparar_placa_com_rotulo(placa_obtida, rotulo_esperado):
     """
     Compara a placa obtida no pipeline com o rótulo esperado do dataset.
-    Suporta strings únicas, listas de strings e valores nulos/false.
+    Suporta strings únicas, listas de strings, dicionários com 'placa' e
+    valores nulos/false.
     """
-    if not rotulo_esperado:
+    rotulo = _extrair_placa_do_rotulo(rotulo_esperado)
+    if not rotulo:
         return False
 
-    placa_limpa = placa_obtida.upper().strip()
+    placa_limpa = str(placa_obtida).upper().strip()
 
     # Caso 1: Rótulo é uma lista de strings
-    if isinstance(rotulo_esperado, list):
-        rotulos_limpos = [r.upper().strip() for r in rotulo_esperado if isinstance(r, str)]
+    if isinstance(rotulo, list):
+        rotulos_limpos = [str(r).upper().strip() for r in rotulo if isinstance(r, (str, int, float))]
         return placa_limpa in rotulos_limpos
 
     # Caso 2: Rótulo é uma string única
-    if isinstance(rotulo_esperado, str):
-        return placa_limpa == rotulo_esperado.upper().strip()
+    if isinstance(rotulo, str):
+        return placa_limpa == rotulo.upper().strip()
 
     return False
 
 
 def processar_diretorio_teste(
     diretorio_test="Dataset/Test",
-    caminho_rotulos="dataset_rotulos.json",
+    caminho_rotulos="./Dataset/dataset_rotulos.json",
     limite=None,
     debug_preprocessamento=False,
-    usar_classificacao_cor=False
+    usar_classificacao_cor=False,
+    gerar_arquivo_resultados=False,
 ):
     """
     Processa todas as imagens do diretório de teste e compara com os rótulos.
+
+    O arquivo JSON não é gerado por padrão. Passe
+    ``gerar_arquivo_resultados=True`` apenas quando houver necessidade explícita
+    de exportar os resultados para depuração ou análise externa.
     """
     if not os.path.exists(diretorio_test):
         print(f"Erro: Diretório '{diretorio_test}' não encontrado!")
@@ -93,6 +121,10 @@ def processar_diretorio_teste(
     # Métricas de acerto (Comparação com Ground Truth)
     acertos_ocr = 0
     erros_ocr = 0
+    classificacoes_modelo_corretas = 0
+    classificacoes_modelo_erradas = 0
+    placas_so_apos_regex = 0
+    placas_nao_passariam_mesmo_com_regex = 0
 
     resultados = []
 
@@ -115,6 +147,25 @@ def processar_diretorio_teste(
             placa_predita = resultado['placa']
             correto = comparar_placa_com_rotulo(placa_predita, rotulo_esperado)
 
+            modelo_esperado = _extrair_modelo_do_rotulo(rotulo_esperado)
+            modelo_detectado = str(resultado.get('tipo', '')).strip().lower() or None
+            modelo_correto = None
+            if modelo_esperado is not None and modelo_detectado is not None:
+                modelo_correto = modelo_esperado == modelo_detectado
+                if modelo_correto:
+                    classificacoes_modelo_corretas += 1
+                else:
+                    classificacoes_modelo_erradas += 1
+
+            padrao = "mercosul" if modelo_detectado == "mercosul" else "antigo" if modelo_detectado in {"renavam", "antigo"} else "mercosul"
+            validacao_bruta = validar_placa(placa_predita, padrao=padrao)
+            placa_corrigida = corrigir_placa(placa_predita, padrao=padrao)
+            passou_somente_por_regex = bool(resultado.get('valida')) and validacao_bruta is False and placa_corrigida is not False
+            if passou_somente_por_regex:
+                placas_so_apos_regex += 1
+            if not resultado.get('valida') and placa_corrigida is False:
+                placas_nao_passariam_mesmo_com_regex += 1
+
             if correto:
                 acertos_ocr += 1
                 status_comparacao = "CORRETO ✓"
@@ -123,20 +174,39 @@ def processar_diretorio_teste(
                 status_comparacao = "INCORRETO ✗"
 
             # Exibir resultados na tela
-            print(f"   Placa Predita: {placa_predita}")
-            print(f"   Rótulo Esperado: {rotulo_esperado}")
-            print(f"   Comparação: {status_comparacao}")
-            print(f"   Tipo: {resultado['tipo']}")
-            print(f"   Classificação via: {resultado['metodo_classificacao']}")
-            print(f"   Válida (Regex): {'Sim ✓' if resultado['valida'] else 'Não ✗'}")
-            print(f"   Confiança Detecção: {resultado['confianca']['deteccao_placa']:.2%}")
-            print(f"   Confiança Classificação: {resultado['confianca']['classificacao']:.2%}")
-            print(f"   Confiança Caracteres: {resultado['confianca']['caracteres_media']:.2%}")
+            print("\n** Resultados da detecção.")
+            print(f"   - Placa detectada: {placa_predita}")
+            print(f"   - Rótulo esperado: {rotulo_esperado}")
+            print(f"   - OCR: {status_comparacao}")
+            print(f"   - Confiança de detecção: {resultado['confianca']['deteccao_placa']:.2%}")
+
+            print("\n** Resultados da classificação do tipo de placa.")
+            print(f"   - Tipo detectado: {resultado['tipo']}")
+            print(f"   - Classificação via: {resultado['metodo_classificacao']}")
+            print(f"   - Modelo esperado: {_formatar_modelo(modelo_esperado)}")
+            print(f"   - Modelo detectado: {_formatar_modelo(modelo_detectado)}")
+            print(f"   - Comparação de modelo: {'CORRETO ✓' if modelo_correto is True else ('INCORRETO ✗' if modelo_correto is False else 'N/A')}")
+            print(f"   - Confiança de classificação: {resultado['confianca']['classificacao']:.2%}")
+
+            print("\n** Resultados da leitura de caracteres.")
+            print(f"   - Placa lida: {placa_predita}")
+            print(f"   - Confiança de caracteres: {resultado['confianca']['caracteres_media']:.2%}")
+
+            print("\n** Impacto do Regex.")
+            print(f"   - Válida (Regex): {'Sim ✓' if resultado['valida'] else 'Não ✗'}")
+            print(f"   - Passou apenas por correção do regex: {'Sim ✓' if passou_somente_por_regex else 'Não ✗'}")
+            print(f"   - Validação bruta sem correção: {'Sim ✓' if validacao_bruta is not False else 'Não ✗'}")
+
+            print("\n** Avaliação completa do pipeline end-to-end.")
+            print(f"   - Status final: {status_comparacao}")
+            print(f"   - Comparação de modelo: {'CORRETO ✓' if modelo_correto is True else ('INCORRETO ✗' if modelo_correto is False else 'N/A')}")
 
             # Salvar comparativo no dicionário de resultados
             resultado['imagem'] = imagem_nome
             resultado['rotulo_esperado'] = rotulo_esperado
             resultado['acerto_ocr'] = correto
+            resultado['comparacao_modelo'] = modelo_correto
+            resultado['passou_somente_por_regex'] = passou_somente_por_regex
             resultado['status'] = 'sucesso'
             resultados.append(resultado)
 
@@ -183,22 +253,33 @@ def processar_diretorio_teste(
 
     # Resumo final
     print("\n" + "=" * 80)
-    print("RESUMO DO PROCESSAMENTO E AVALIAÇÃO DE OCR")
+    print("** Avaliação completa do pipeline end-to-end.")
     print("=" * 80)
     print(f"Total de imagens: {total}")
     print(f"Sucessos na detecção carro-placa: {sucessos} ({sucessos/total*100:.1f}%)")
     print(f"Falhas na detecção: {falhas} ({falhas/total*100:.1f}%)")
     print("-" * 80)
-    print(f"🎯 Acertos de OCR (Predito == Esperado): {acertos_ocr} ({acertos_ocr/total*100:.1f}%)")
-    print(f"❌ Erros de OCR: {erros_ocr} ({erros_ocr/total*100:.1f}%)")
+    print(f"** Resultados da detecção.**")
+    print(f"   - Acertos de OCR (Predito == Esperado): {acertos_ocr} ({acertos_ocr/total*100:.1f}%)")
+    print(f"   - Erros de OCR: {erros_ocr} ({erros_ocr/total*100:.1f}%)")
     print("-" * 80)
-    print(f"Placas válidas no Regex: {placas_validas} ({placas_validas/sucessos*100:.1f}% dos sucessos)")
-    print(f"Placas inválidas no Regex: {placas_invalidas}")
-    print(f"Placas fora do carro: {placas_fora_carro}")
-    print(f"Erros de detecção: {erros_deteccao}")
+    print(f"** Resultados da classificação do tipo de placa.**")
+    print(f"   - Classificações de modelo corretas: {classificacoes_modelo_corretas}")
+    print(f"   - Classificações de modelo incorretas: {classificacoes_modelo_erradas}")
+    print("-" * 80)
+    print(f"** Resultados da leitura de caracteres.**")
+    print(f"   - Placas válidas no Regex: {placas_validas} ({placas_validas/sucessos*100:.1f}% dos sucessos)")
+    print(f"   - Placas inválidas no Regex: {placas_invalidas}")
+    print("-" * 80)
+    print(f"** Impacto do Regex.**")
+    print(f"   - Placas que passaram apenas por correção do regex: {placas_so_apos_regex}")
+    print(f"   - Placas que não passariam mesmo com correção do regex: {placas_nao_passariam_mesmo_com_regex}")
+    print(f"   - Placas fora do carro: {placas_fora_carro}")
+    print(f"   - Erros de detecção: {erros_deteccao}")
     print("=" * 80)
 
-    salvar_resultados(resultados)
+    if gerar_arquivo_resultados:
+        salvar_resultados(resultados)
     return resultados
 
 
@@ -212,7 +293,7 @@ def salvar_resultados(resultados, arquivo_saida="resultados_pipeline_modelo.json
         print(f"\nErro ao salvar resultados: {e}")
 
 
-def processar_imagem_unica(caminho_imagem, caminho_rotulos="dataset_rotulos.json", debug_preprocessamento=False, usar_classificacao_cor=False):
+def processar_imagem_unica(caminho_imagem, caminho_rotulos="./Dataset/dataset_rotulos.json", debug_preprocessamento=False, usar_classificacao_cor=False):
     """Processa uma única imagem e compara com o rótulo"""
     print(f"🔍 Processando imagem: {caminho_imagem}")
     print("=" * 80)
