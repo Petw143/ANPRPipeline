@@ -80,3 +80,6 @@ ACDSA/Imagens/
 # OS
 Thumbs.db
 .DS_Store
+
+# Benchmark
+Benchmark/benchmark_test_results/

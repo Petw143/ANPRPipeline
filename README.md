@@ -75,8 +75,10 @@ Pipeline-Deteccao/
 ├── Functions/              # Processamento, validação e utilitários
 ├── Models/                 # Pesos YOLO organizados por versão e tamanho
 ├── Benchmark/
-│   ├── benchmark.py
-│   ├── benchmark.md.md
+│   ├── core.py             # API pública neutra de medição
+│   ├── benchmark.py        # CLI neutro para modelos configuráveis
+│   ├── benchmark_placas.py # Adaptador específico deste pipeline
+│   ├── benchmark.md
 │   └── benchmark_results/
 ├── ACDSA/
 └── Notebooks/
@@ -109,21 +111,31 @@ A opção por HSV pode utilizar fallback para o modelo YOLO quando a confiança 
 
 ## Benchmark
 
-O benchmark está em `Benchmark/benchmark.py`:
+O benchmark está dividido em duas camadas:
+
+- `Benchmark/core.py`: API pública neutra para medição, warm-up, resumo e exportação.
+- `Benchmark/benchmark.py`: CLI neutro para executar modelos fornecidos por caminho.
+- `Benchmark/benchmark_placas.py`: adaptador específico das famílias e do pipeline de placas.
+
+Para executar o benchmark neutro:
 
 ```powershell
-python Benchmark/benchmark.py --warmup 3 --pipeline --output Benchmark/benchmark_results
+python Benchmark/benchmark.py --model modelo-a=caminho/modelo.pt --images Dataset/Test/1.jpg Dataset/Test/2.jpg --warmup 3 --repetitions 10 --output Benchmark/benchmark_results
 ```
 
-O script:
+Para executar o benchmark específico das placas pelo adaptador integrado:
 
-- mede famílias de modelos de detecção, classificação, Mercosul e RENAVAM;
-- avalia os tamanhos disponíveis em `Models/V26/`;
-- compara o classificador YOLO com o método HSV;
-- mede o tempo end-to-end do pipeline quando `--pipeline` é informado;
-- usa imagens de `Dataset/Test/` e calcula estatísticas por configuração.
+```powershell
+python Benchmark/benchmark.py --adapter Benchmark/benchmark_placas.py --images Dataset/Test/1.jpg Dataset/Test/2.jpg --warmup 3 --repetitions 10 --pipeline --output Benchmark/benchmark_results
+```
 
-As opções principais são:
+O adaptador específico também pode ser executado diretamente:
+
+```powershell
+python Benchmark/benchmark_placas.py --warmup 3 --pipeline --output Benchmark/benchmark_results
+```
+
+As opções principais do adaptador específico são:
 
 - `--images`: lista de imagens usadas no benchmark.
 - `--warmup`: quantidade de execuções de aquecimento.
@@ -138,6 +150,14 @@ Os resultados são escritos em `Benchmark/benchmark_results/`:
 - `hsv_vs_yolo.csv`: comparação individual do classificador.
 - `pipeline_hsv_vs_yolo.csv`: comparação do pipeline completo.
 - `hsv_fallback_summary.csv`: distribuição do fallback HSV/YOLO.
+
+Um adaptador mínimo para reutilização em outro projeto está em `Benchmark/adapter_exemplo.py`. Ele demonstra a interface necessária sem acoplar o core aos nomes do pipeline de placas.
+
+Os testes da camada neutra podem ser executados com:
+
+```powershell
+python -m unittest Benchmark/tests/test_core.py -v
+```
 
 ## Avaliação funcional
 
