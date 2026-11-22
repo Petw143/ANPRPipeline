@@ -9,40 +9,43 @@
 \begin{document}
 \history{Graduação em Engenharia de Computação}
 \doi{Trabalho de Conclusão de Curso.}
-\dataDaDefesa{xx{\slash}xx{\slash}2023}
-\title{Título do trabalho de conclusão de curso }
-\author{\uppercase{Aluno 1},                                 %primeiro autor
-        \uppercase{Aluno 2},                                 %segundo autor
-        \uppercase{Aluno 3},                                 %terceiro autor
-        \uppercase{Orientador} \IEEEmembership{Orientador},  %orientador                                                      
-        \uppercase{Coorientador} \IEEEmembership{Coorientador}}%coorientador
-                                                                  
+\dataDaDefesa{xx{\slash}xx{\slash}2026}
+\title{Um Pipeline Hierárquico Sensível ao Contexto para Reconhecimento Automático de Placas Veiculares}
+\author{\uppercase{Pedro H. S. Barbosa},                                         %primeiro autor
+        \uppercase{Talles A. Morais},                                            %segundo autor
+        %\uppercase{Mateus R. Cruz},                                             %coautor ACDSA (opcional no TCC)
+        %\uppercase{Tales C. Pimenta},                                           %coautor ACDSA (opcional no TCC)
+        \uppercase{João P. R. R. Leite} \IEEEmembership{Orientador},             %orientador
+        \uppercase{Eduardo H. Teixeira} \IEEEmembership{Coorientador}}           %coorientador
+
 \markboth
 {Graduação em Engenharia de Computação}
 {Graduação em Engenharia de Computação}
 
-%\corresp{Corresponding author: First A. Author (e-mail: author@ boulder.nist.gov).}
+%\corresp{Corresponding author: Pedro H. S. Barbosa (e-mail: d2022013760@unifei.edu.br).}
 
+% ====================================================================
+% RESUMO (EM PORTUGUÊS) - 214 palavras, parágrafo único, sem siglas
+% ====================================================================
 \begin{abstract}
-    Estas instruções fornecem diretrizes para a preparação de artigos para a defesa de TCC02.
-    Os títulos dos artigos devem ser escritos com letras maiúsculas e minúsculas, não totalmente em maiúsculas.
-    Evite escrever fórmulas longas com subscritos no título; fórmulas curtas que identificam os elementos são aceitáveis (por exemplo, "Nd--Fe--B").
-    Os nomes completos dos autores são preferidos no campo de autoria, mas não são obrigatórios.
-    Insira um espaço entre as iniciais dos autores.
-    O resumo deve ser uma reflexão concisa, mas abrangente, do conteúdo do seu artigo. 
-    Em particular, o resumo deve ser autossuficiente, sem abreviações, notas de rodapé ou referências.
-    Ele deve ser um microcosmo do artigo completo.
-    O resumo deve ter entre 150 e 250 palavras. 
-    Certifique-se de cumprir esses limites; caso contrário, será necessário editar o resumo de acordo.
-    O resumo deve ser escrito como um único parágrafo e não deve conter equações matemáticas exibidas ou material tabular.
-    O resumo deve incluir três ou quatro palavras-chave ou expressões diferentes, pois isso ajudará os leitores a encontrá-lo.
-    É importante evitar a repetição excessiva dessas expressões, pois isso pode levar à rejeição da página por mecanismos de busca.
-    Certifique-se de que o seu resumo esteja bem escrito e gramaticalmente correto.
+    O reconhecimento automático de placas veiculares permanece desafiador sob variações de ângulo de captura, escala, iluminação, desfoque de movimento e coexistência de diferentes padrões de identificação veicular. Este trabalho propõe um pipeline hierárquico sensível ao contexto para o reconhecimento automático de placas veiculares que combina validação espacial entre veículo e placa, correção geométrica condicional, classificação híbrida do padrão de placa, detecção especializada de caracteres e validação sintática restrita por gramática. A arquitetura introduz contexto geométrico antes do reconhecimento e restrições estruturais no estágio de saída para limitar a propagação de predições inconsistentes entre etapas sucessivas de processamento. O pipeline completo foi avaliado em um conjunto independente de 172 imagens, alcançando uma taxa de detecção e associação entre veículo e placa de 97,1\% e acurácia de classificação do tipo de placa de 96,4\%, com latência média de inferência de 142,50 milissegundos por imagem na configuração híbrida. O processamento restrito por gramática produziu 130 saídas estruturalmente válidas, das quais 115 corresponderam exatamente à referência real, resultando em uma taxa de acerto exato de 88,5\% entre as sequências aceitas. Sob o critério estrito de ponta a ponta, o sistema atingiu 66,9\% de acurácia. Os resultados identificam o reconhecimento de caracteres como o principal gargalo remanescente e confirmam a eficácia do uso de contexto geométrico e estrutural.
 \end{abstract}
 
 \begin{keywords}
-    Insira palavras-chave ou expressões em ordem alfabética, separadas por vírgulas.
+    Detecção de placas, pipeline hierárquico, reconhecimento automático de placas veiculares, validação restrita por gramática.
 \end{keywords}
+
+% ====================================================================
+% ABSTRACT (EM INGLÊS) - 187 palavras, parágrafo único, sem siglas
+% Caso deseje utilizar a versão em inglês no cabeçalho ou como seção
+% ====================================================================
+% \begin{abstract}
+%     Automatic license plate recognition remains challenging under variations in viewing angle, scale, illumination, motion blur, and the coexistence of different vehicle identification standards. This work proposes a context-aware hierarchical pipeline for automatic license plate recognition that combines vehicle--plate spatial validation, conditional geometric perspective correction, hybrid plate-standard classification, specialized character detection, and grammar-constrained correction and validation. The proposed architecture introduces geometric context before the recognition stage and structural constraints at the output stage to limit the propagation of inconsistent predictions across successive processing steps. The complete pipeline was evaluated on an independent dataset of 172 images, achieving a 97.1\% vehicle--plate detection and spatial association rate and a 96.4\% plate-type classification accuracy, with a mean end-to-end inference latency of 142.50 milliseconds per image in the hybrid configuration. Grammar-constrained processing produced 130 structurally valid outputs, of which 115 exactly matched the ground truth, corresponding to an 88.5\% exact-match rate among accepted sequences. Under the strict end-to-end evaluation criterion, the pipeline achieved 66.9\% accuracy. The experimental results identify character recognition as the main remaining performance bottleneck and support the effectiveness of integrating geometric and structural context in hierarchical recognition architectures.
+% \end{abstract}
+%
+% \begin{keywords}
+%     Automatic license plate recognition, grammar-constrained validation, hierarchical pipeline, plate detection.
+% \end{keywords}
 
 \titlepgskip=-15pt
 
@@ -50,113 +53,22 @@
 
 \section{Introdução}
 \label{sec:introduction}
-\PARstart{E}{sta} seção deve introduzir o assunto tratato no artigo, realizar sua contextualização, mostrar a motivação para a realização do trabalho, além de destacar a relevância do tema. 
-Podem ser utilizadas subseções, caso seja necessário.
+\PARstart{O}{ reconhecimento} automático de placas veiculares (ALPR, do inglês \emph{Automatic License Plate Recognition}) constitui um componente essencial de sistemas inteligentes de transporte, oferecendo suporte a aplicações como monitoramento de tráfego, fiscalização de trânsito, segurança pública e identificação automatizada de veículos \cite{b1}. Apesar dos avanços expressivos proporcionados por arquiteturas baseadas em aprendizado profundo para detecção de objetos e leitura óptica, sistemas de ALPR permanecem sujeitos a degradações severas de desempenho sob variações de ângulo de visualização, escala, desfoque de movimento, condições adversas de iluminação e baixa resolução espacial da placa, fatores que afetam diretamente tanto a localização da região de interesse quanto o reconhecimento individual dos caracteres \cite{b2}, \cite{b3}.
 
-A fim de padronizar os trabalhos de conclusão de curso, devem ser utilizadas as seguintes seções:
+Estudos recentes têm investigado detectores de veículos e placas baseados na família de arquiteturas \emph{You Only Look Once} (YOLO), motores generalistas de reconhecimento óptico de caracteres (OCR, do inglês \emph{Optical Character Recognition}) e modelos especializados voltados a diferentes etapas do processo de leitura \cite{b4}--\cite{b8}. Contudo, o ALPR configura-se intrinsecamente como um problema de reconhecimento composto: erros introduzidos durante a associação espacial entre veículo e placa, a normalização geométrica de perspectiva, a identificação do padrão da placa ou a detecção dos caracteres propagam-se ao longo dos estágios subsequentes e invalidam a sequência alfanumérica predita ao final do fluxo \cite{b2}. Esse problema torna-se ainda mais complexo no cenário brasileiro devido à coexistência do padrão legado do Registro Nacional de Veículos Automotores (RENAVAM) e do padrão Mercosul, os quais apresentam estruturas alfanuméricas, tipografias, arranjos espaciais e características cromáticas distintas \cite{b9}.
+
+Estratégias de decisão hierárquica são capazes de reduzir a complexidade de problemas de visão computacional ao decompor uma tarefa ampla em decisões sucessivas e especializadas. Essa abordagem demonstrou vantagens em outros domínios de classificação envolvendo categorias visualmente similares \cite{b10}, o que motiva sua exploração em sistemas de ALPR, nos quais múltiplas decisões contextuais precisam ser resolvidas antes que uma cadeia de caracteres confiável possa ser obtida.
+
+Com base nessa premissa, este trabalho investiga a hipótese de que a introdução explícita de contexto geométrico e estrutural entre estágios especializados de reconhecimento reduz a propagação de erros e amplia a confiabilidade global do sistema de ALPR. O pipeline hierárquico sensível ao contexto proposto valida as detecções conjuntas de veículos e placas por meio de sua relação geométrica espacial, aplica retificação condicional de perspectiva apenas quando a inclinação estimada justifica a transformação homográfica, classifica o padrão da placa combinando uma heurística determinística no espaço de cor matiz, saturação e valor (HSV, do inglês \emph{Hue, Saturation, Value}) com um classificador de \emph{fallback} baseado no YOLO26, direciona cada recorte ao reconhecedor especializado de caracteres correspondente e restringe a sequência resultante por meio da gramática esperada para cada padrão utilizando expressões regulares (Regex).
+
+As principais contribuições deste trabalho são:
 \begin{itemize}
-    \item Introdução
-    \item Revisão Bibliográfica
-    \item Metodologia
-    \item Resultados e Discussão
-    \item Agradecimentos
-    \item Conclusão
+    \item uma arquitetura hierárquica de ALPR sensível ao contexto que integra validação de consistência espacial entre veículo e placa, retificação geométrica condicional, roteamento híbrido por padrão de placa e reconhecimento especializado de caracteres baseado na arquitetura YOLO26;
+    \item um mecanismo de correção e validação restrito por gramática que explora a estrutura posicional das placas brasileiras nos padrões legado e Mercosul para identificar e corrigir predições ambíguas de caracteres; e
+    \item uma avaliação experimental de ponta a ponta da arquitetura proposta sob condições desafiadoras de imagem, analisando o comportamento de seus estágios intermediários, o compromisso entre acurácia e latência de inferência em diferentes escalas de modelo e o impacto de cada etapa na predição final da placa.
 \end{itemize}
 
-Caso seja necessário, podem ser utilizados apêndices ou anexos.
-
-Uma vez que este documento se trata de um \textit{fork} do modelo \LaTeX~ do Jornal IEEE Access com as cores e logotipo alterados para o padrão da Unifei, devem ser seguidas as recomendações mostradas, em lingua iglesa, nas próximas seções.
-
-\subsection{Abbreviations and Acronyms}
-Define abbreviations and acronyms the first time they are used in the text, 
-even after they have already been defined in the abstract. Abbreviations 
-such as IEEE, SI, ac, and dc do not have to be defined. Abbreviations that 
-incorporate periods should not have spaces: write ``C.N.R.S.,'' not ``C. N. 
-R. S.'' Do not use abbreviations in the title unless they are unavoidable 
-(for example, ``IEEE'' in the title of this article).
-
-\subsection{Other Recommendations}
-Use one space after periods and colons. Hyphenate complex modifiers: 
-``zero-field-cooled magnetization.'' Avoid dangling participles, such as, 
-``Using \eqref{eq}, the potential was calculated.'' [It is not clear who or what 
-used \eqref{eq}.] Write instead, ``The potential was calculated by using \eqref{eq},'' or 
-``Using \eqref{eq}, we calculated the potential.''
-
-Use a zero before decimal points: ``0.25,'' not ``.25.'' Use 
-``cm$^{3}$,'' not ``cc.'' Indicate sample dimensions as ``0.1 cm 
-$\times $ 0.2 cm,'' not ``0.1 $\times $ 0.2 cm$^{2}$.'' The 
-abbreviation for ``seconds'' is ``s,'' not ``sec.'' Use 
-``Wb/m$^{2}$'' or ``webers per square meter,'' not 
-``webers/m$^{2}$.'' When expressing a range of values, write ``7 to 
-9'' or ``7--9,'' not ``7$\sim $9.''
-
-A parenthetical statement at the end of a sentence is punctuated outside of 
-the closing parenthesis (like this). (A parenthetical sentence is punctuated 
-within the parentheses.) In American English, periods and commas are within 
-quotation marks, like ``this period.'' Other punctuation is ``outside''! 
-Avoid contractions; for example, write ``do not'' instead of ``don't.'' The 
-serial comma is preferred: ``A, B, and C'' instead of ``A, B and C.''
-
-If you wish, you may write in the first person singular or plural and use 
-the active voice (``I observed that $\ldots$'' or ``We observed that $\ldots$'' 
-instead of ``It was observed that $\ldots$''). Remember to check spelling. If 
-your native language is not English, please get a native English-speaking 
-colleague to carefully proofread your paper.
-
-Try not to use too many typefaces in the same article. You're writing
-scholarly papers, not ransom notes. Also please remember that MathJax
-can't handle really weird typefaces.
-
-\subsection{Equations}
-Number equations consecutively with equation numbers in parentheses flush 
-with the right margin, as in \eqref{eq}. To make your equations more 
-compact, you may use the solidus (~/~), the exp function, or appropriate 
-exponents. Use parentheses to avoid ambiguities in denominators. Punctuate 
-equations when they are part of a sentence, as in
-\begin{equation}E=mc^2.\label{eq}\end{equation}
-
-Be sure that the symbols in your equation have been defined before the 
-equation appears or immediately following. Italicize symbols ($T$ might refer 
-to temperature, but T is the unit tesla). Refer to ``\eqref{eq},'' not ``Eq. \eqref{eq}'' 
-or ``equation \eqref{eq},'' except at the beginning of a sentence: ``Equation \eqref{eq} 
-is $\ldots$ .''
-
-\subsection{\LaTeX-Specific Advice}
-
-Please use ``soft'' (e.g., \verb|\eqref{Eq}|) cross references instead
-of ``hard'' references (e.g., \verb|(1)|). That will make it possible
-to combine sections, add equations, or change the order of figures or
-citations without having to go through the file line by line.
-
-Please don't use the \verb|{eqnarray}| equation environment. Use
-\verb|{align}| or \verb|{IEEEeqnarray}| instead. The \verb|{eqnarray}|
-environment leaves unsightly spaces around relation symbols.
-
-Please note that the \verb|{subequations}| environment in {\LaTeX}
-will increment the main equation counter even when there are no
-equation numbers displayed. If you forget that, you might write an
-article in which the equation numbers skip from (17) to (20), causing
-the copy editors to wonder if you've discovered a new method of
-counting.
-
-{\BibTeX} does not work by magic. It doesn't get the bibliographic
-data from thin air but from .bib files. If you use {\BibTeX} to produce a
-bibliography you must send the .bib files. 
-
-{\LaTeX} can't read your mind. If you assign the same label to a
-subsubsection and a table, you might find that Table I has been cross
-referenced as Table IV-B3. 
-
-{\LaTeX} does not have precognitive abilities. If you put a
-\verb|\label| command before the command that updates the counter it's
-supposed to be using, the label will pick up the last counter to be
-cross referenced instead. In particular, a \verb|\label| command
-should not go before the caption of a figure or a table.
-
-Do not use \verb|\nonumber| inside the \verb|{array}| environment. It
-will not stop equation numbers inside \verb|{array}| (there won't be
-any anyway) and it might stop a wanted equation number in the
-surrounding equation.
+O restante deste trabalho está organizado em conformidade com a estrutura padronizada da instituição. A Seção~II apresenta a Revisão Bibliográfica sobre detecção de placas, reconhecimento de caracteres e pipelines multiestágio. A Seção~III descreve a Metodologia, detalhando os estágios que compõem o pipeline proposto e o protocolo experimental adotado. A Seção~IV apresenta os Resultados e Discussão referentes à avaliação das escalas de modelos, análise de latência computacional e desempenho integrado de ponta a ponta. Por fim, após a seção de Agradecimentos, a Seção~V sintetiza a Conclusão do estudo e as direções para trabalhos futuros.
 
 \section{Units}
 Use either SI (MKS) or CGS as primary units. (SI units are strongly 
@@ -724,89 +636,25 @@ See \cite{b34}.
 
 \begin{thebibliography}{00}
 
-\bibitem{b1} G. O. Young, ``Synthetic structure of industrial plastics,'' in \emph{Plastics,} 2\textsuperscript{nd} ed., vol. 3, J. Peters, Ed. New York, NY, USA: McGraw-Hill, 1964, pp. 15--64.
+\bibitem{b1} Y. Gao, H. Lu, S. Mu, and S. Xu, ``Groupplate: Toward multi-category license plate recognition,'' \emph{IEEE Trans. Intell. Transp. Syst.}, vol. 24, no. 5, pp. 5586--5599, May 2023.
 
-\bibitem{b2} W.-K. Chen, \emph{Linear Networks and Systems.} Belmont, CA, USA: Wadsworth, 1993, pp. 123--135.
+\bibitem{b2} H.-Y. Lin, Y.-Q. Li, and D.-T. Lin, ``System implementation of multiple license plate detection and correction on wide-angle images using an instance segmentation network model,'' \emph{IEEE Trans. Consum. Electron.}, vol. 70, no. 1, pp. 4425--4434, Feb. 2024.
 
-\bibitem{b3} J. U. Duncombe, ``Infrared navigation---Part I: An assessment of feasibility,'' \emph{IEEE Trans. Electron Devices}, vol. ED-11, no. 1, pp. 34--39, Jan. 1959, 10.1109/TED.2016.2628402.
+\bibitem{b3} Y. Gao, S. Mu, and S. Xu, ``Toward unified end-to-end license plate detection and recognition for variable resolution requirements,'' \emph{IEEE Trans. Intell. Transp. Syst.}, vol. 25, no. 9, pp. 10689--10701, Sep. 2024.
 
-\bibitem{b4} E. P. Wigner, ``Theory of traveling-wave optical laser,'' \emph{Phys. Rev}., vol. 134, pp. A635--A646, Dec. 1965.
+\bibitem{b4} M. H. F. Afonso, E. H. Teixeira, M. R. Cruz, G. P. Aquino, and E. C. Vilas Boas, ``Vehicle and plate detection for intelligent transport systems: Performance evaluation of models yolov5 and yolov8,'' in \emph{Proc. IEEE Int. Conf. Comput. (ICOCO)}, 2023, pp. 328--333.
 
-\bibitem{b5} E. H. Miller, ``A note on reflector arrays,'' \emph{IEEE Trans. Antennas Propagat}., to be published.
+\bibitem{b5} M.-A. Chung, Y.-J. Lin, and C.-W. Lin, ``YOLO-SLD: An attention mechanism-improved YOLO for license plate detection,'' \emph{IEEE Access}, vol. 12, pp. 89035--89045, 2024.
 
-\bibitem{b6} E. E. Reber, R. L. Michell, and C. J. Carter, ``Oxygen absorption in the earth's atmosphere,'' Aerospace Corp., Los Angeles, CA, USA, Tech. Rep. TR-0200 (4230-46)-3, Nov. 1988.
+\bibitem{b6} R. Srinivasan, D. Rajeswari, A. Arivarasi, and A. Govindasamy, ``Real-time vehicle classification and license plate recognition via deformable convolution-based Yolo v8 network,'' \emph{IEEE Sensors J.}, vol. 24, no. 23, pp. 39771--39778, Dec. 2024.
 
-\bibitem{b7} J. H. Davis and J. R. Cogdell, ``Calibration program for the 16-foot antenna,'' Elect. Eng. Res. Lab., Univ. Texas, Austin, TX, USA, Tech. Memo. NGL-006-69-3, Nov. 15, 1987.
+\bibitem{b7} H. Fakhrurroja, D. Pramesti, A. R. Hidayatullah, A. A. Fashihullisan, H. Bangkit, and N. Ismail, ``Automated license plate detection and recognition using YOLOv8 and OCR with tello drone camera,'' in \emph{Proc. Int. Conf. Comput., Control, Inform. Appl. (IC3INA)}, Bandung, Indonesia, 2023, pp. 206--211.
 
-\bibitem{b8} \emph{Transmission Systems for Communications}, 3\textsuperscript{rd} ed., Western Electric Co., Winston-Salem, NC, USA, 1985, pp. 44--60.
+\bibitem{b8} A. Naureen, K. C. Krishna, N. S. Teja, L. Mahesh, and K. Vamshi, ``College bus number plate registration detection using YOLO-V8,'' in \emph{Proc. Int. Conf. Evol. Algorithms Soft Comput. Tech. (EASCT)}, 2023, pp. 1--6.
 
-\bibitem{b9} \emph{Motorola Semiconductor Data Manual}, Motorola Semiconductor Products Inc., Phoenix, AZ, USA, 1989.
+\bibitem{b9} V. Ribeiro, V. Greati, A. Bezerra, G. Silvano, I. Silva, P. T. Endo, and T. Lynn, ``Brazilian mercosur license plate detection: a deep learning approach relying on synthetic imagery,'' in \emph{Proc. IX Braz. Symp. Comput. Syst. Eng. (SBESC)}, 2019, pp. 1--8.
 
-\bibitem{b10} G. O. Young, ``Synthetic structure of industrial
-plastics,'' in Plastics, vol. 3, Polymers of Hexadromicon, J. Peters,
-Ed., 2\textsuperscript{nd} ed. New York, NY, USA: McGraw-Hill, 1964, pp. 15-64.
-[Online]. Available:
-\underline{http://www.bookref.com}.
-
-\bibitem{b11} \emph{The Founders' Constitution}, Philip B. Kurland
-and Ralph Lerner, eds., Chicago, IL, USA: Univ. Chicago Press, 1987.
-[Online]. Available: \underline{http://press-pubs.uchicago.edu/founders/}
-
-\bibitem{b12} The Terahertz Wave eBook. ZOmega Terahertz Corp., 2014.
-[Online]. Available:
-\underline{http://dl.z-thz.com/eBook/zomega\_ebook\_pdf\_1206\_sr.pdf}. Accessed on: May 19, 2014.
-
-\bibitem{b13} Philip B. Kurland and Ralph Lerner, eds., \emph{The
-Founders' Constitution.} Chicago, IL, USA: Univ. of Chicago Press,
-1987, Accessed on: Feb. 28, 2010, [Online] Available:
-\underline{http://press-pubs.uchicago.edu/founders/}
-
-\bibitem{b14} J. S. Turner, ``New directions in communications,'' \emph{IEEE J. Sel. Areas Commun}., vol. 13, no. 1, pp. 11-23, Jan. 1995.
-
-\bibitem{b15} W. P. Risk, G. S. Kino, and H. J. Shaw, ``Fiber-optic frequency shifter using a surface acoustic wave incident at an oblique angle,'' \emph{Opt. Lett.}, vol. 11, no. 2, pp. 115--117, Feb. 1986.
-
-\bibitem{b16} P. Kopyt \emph{et al., ``}Electric properties of graphene-based conductive layers from DC up to terahertz range,'' \emph{IEEE THz Sci. Technol.,} to be published. DOI: 10.1109/TTHZ.2016.2544142.
-
-\bibitem{b17} PROCESS Corporation, Boston, MA, USA. Intranets:
-Internet technologies deployed behind the firewall for corporate
-productivity. Presented at INET96 Annual Meeting. [Online].
-Available: \underline{http://home.process.com/Intranets/wp2.htp}
-
-\bibitem{b18} R. J. Hijmans and J. van Etten, ``Raster: Geographic analysis and modeling with raster data,'' R Package Version 2.0-12, Jan. 12, 2012. [Online]. Available: \underline {http://CRAN.R-project.org/package=raster} 
-
-\bibitem{b19} Teralyzer. Lytera UG, Kirchhain, Germany [Online].
-Available:
-\underline{http://www.lytera.de/Terahertz\_THz\_Spectroscopy.php?id=home}, Accessed on: Jun. 5, 2014
-
-\bibitem{b20} U.S. House. 102\textsuperscript{nd} Congress, 1\textsuperscript{st} Session. (1991, Jan. 11). \emph{H. Con. Res. 1, Sense of the Congress on Approval of}  \emph{Military Action}. [Online]. Available: LEXIS Library: GENFED File: BILLS
-
-\bibitem{b21} Musical toothbrush with mirror, by L.M.R. Brooks. (1992, May 19). Patent D 326 189 [Online]. Available: NEXIS Library: LEXPAT File: DES
-
-\bibitem{b22} D. B. Payne and J. R. Stern, ``Wavelength-switched pas- sively coupled single-mode optical network,'' in \emph{Proc. IOOC-ECOC,} Boston, MA, USA, 1985, pp. 585--590.
-
-\bibitem{b23} D. Ebehard and E. Voges, ``Digital single sideband detection for interferometric sensors,'' presented at the \emph{2\textsuperscript{nd} Int. Conf. Optical Fiber Sensors,} Stuttgart, Germany, Jan. 2-5, 1984.
-
-\bibitem{b24} G. Brandli and M. Dick, ``Alternating current fed power supply,'' U.S. Patent 4 084 217, Nov. 4, 1978.
-
-\bibitem{b25} J. O. Williams, ``Narrow-band analyzer,'' Ph.D. dissertation, Dept. Elect. Eng., Harvard Univ., Cambridge, MA, USA, 1993.
-
-\bibitem{b26} N. Kawasaki, ``Parametric study of thermal and chemical nonequilibrium nozzle flow,'' M.S. thesis, Dept. Electron. Eng., Osaka Univ., Osaka, Japan, 1993.
-
-\bibitem{b27} A. Harrison, private communication, May 1995.
-
-\bibitem{b28} B. Smith, ``An approach to graphs of linear forms,'' unpublished.
-
-\bibitem{b29} A. Brahms, ``Representation error for real numbers in binary computer arithmetic,'' IEEE Computer Group Repository, Paper R-67-85.
-
-\bibitem{b30} IEEE Criteria for Class IE Electric Systems, IEEE Standard 308, 1969.
-
-\bibitem{b31} Letter Symbols for Quantities, ANSI Standard Y10.5-1968.
-
-\bibitem{b32} R. Fardel, M. Nagel, F. Nuesch, T. Lippert, and A. Wokaun, ``Fabrication of organic light emitting diode pixels by laser-assisted forward transfer,'' \emph{Appl. Phys. Lett.}, vol. 91, no. 6, Aug. 2007, Art. no. 061103.~
-
-\bibitem{b33} J. Zhang and N. Tansu, ``Optical gain and laser characteristics of InGaN quantum wells on ternary InGaN substrates,'' \emph{IEEE Photon. J.}, vol. 5, no. 2, Apr. 2013, Art. no. 2600111
-
-\bibitem{b34} S. Azodolmolky~\emph{et al.}, Experimental demonstration of an impairment aware network planning and operation tool for transparent/translucent optical networks,''~\emph{J. Lightw. Technol.}, vol. 29, no. 4, pp. 439--448, Sep. 2011.
+\bibitem{b10} E. H. Teixeira, S. B. Mafra, and F. A. P. de Figueiredo, ``Hierarchical ship classification employing a multi-level framework based on yolov11: Enhancing accuracy in similar class differentiation,'' in \emph{Proc. XLIII Braz. Symp. Telecommun. Signal Process. (SBrT)}, Natal, Brazil, 2025, pp. 1--5.
 
 \end{thebibliography}
 
