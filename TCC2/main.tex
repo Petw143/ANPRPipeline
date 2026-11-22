@@ -68,7 +68,7 @@ As principais contribuições deste trabalho são:
     \item uma avaliação experimental de ponta a ponta da arquitetura proposta sob condições desafiadoras de imagem, analisando o comportamento de seus estágios intermediários, o compromisso entre acurácia e latência de inferência em diferentes escalas de modelo e o impacto de cada etapa na predição final da placa.
 \end{itemize}
 
-O restante deste trabalho está organizado em conformidade com a estrutura padronizada da instituição. A Seção~II apresenta a Revisão Bibliográfica sobre detecção de placas, reconhecimento de caracteres e pipelines multiestágio. A Seção~III descreve a Metodologia, detalhando os estágios que compõem o pipeline proposto e o protocolo experimental adotado. A Seção~IV apresenta os Resultados e Discussão referentes à avaliação das escalas de modelos, análise de latência computacional e desempenho integrado de ponta a ponta. Por fim, após a seção de Agradecimentos, a Seção~V sintetiza a Conclusão do estudo e as direções para trabalhos futuros.
+O restante deste trabalho está organizado em conformidade com a estrutura padronizada da instituição. A Seção~II apresenta a Revisão Bibliográfica sobre detecção de placas, reconhecimento de caracteres e pipelines multiestágio. A Seção~III descreve a Metodologia, detalhando os estágios que compõem o pipeline proposto e o protocolo experimental adotado. A Seção~IV apresenta os Resultados e Discussão referentes à avaliação das escalas de modelos, análise de latência computacional e desempenho integrado de ponta a ponta. Por fim, a Seção~V sintetiza a Conclusão do estudo e as direções para trabalhos futuros, seguida pela seção de Agradecimentos.
 
 \section{Units}
 Use either SI (MKS) or CGS as primary units. (SI units are strongly 
@@ -371,24 +371,21 @@ you intend to have print color graphics, include a note with your final
 paper indicating which figures or tables you would like to be handled that 
 way, and stating that you are willing to pay the additional fee.
 
-\section{Conclusion}
-A conclusion section is not required. Although a conclusion may review the 
-main points of the paper, do not replicate the abstract as the conclusion. A 
-conclusion might elaborate on the importance of the work or suggest 
-applications and extensions. 
+\section{Conclusão}
+\label{sec:conclusion}
+Este trabalho apresentou um pipeline hierárquico sensível ao contexto para o reconhecimento automático de placas veiculares (ALPR) baseado na família de modelos YOLO26, integrando validação geométrica espacial entre veículo e placa, retificação condicional de perspectiva, classificação híbrida do padrão da placa com heurística no espaço de cor matiz, saturação e valor (HSV) e \emph{fallback} neural, reconhecimento especializado de caracteres e validação sintática restrita por gramática via expressões regulares (Regex). A decomposição modular com restrições contextuais entre estágios permitiu conter a propagação de predições inconsistentes ao longo do fluxo de inferência sem comprometer a viabilidade temporal da arquitetura.
 
-\appendices
+Na avaliação experimental conduzida sobre um conjunto independente de 172 imagens, a arquitetura obteve 97,1\% de taxa de detecção e associação espacial entre veículo e placa e 96,4\% de acurácia condicional na classificação entre os padrões legado e Mercosul, sem aceitar associações fora da região do veículo. A combinação híbrida de classificação reduziu a latência média de ponta a ponta em 5,39\% na configuração final mista (M-N-M-M), alcançando 142,50~ms por imagem frente a 150,61~ms da variante baseada exclusivamente em aprendizado profundo. Após o pós-processamento restrito por gramática, 130 das 167 placas detectadas atenderam ao formato estrutural esperado --- incluindo 11 sequências recuperadas por correção posicional --- das quais 115 corresponderam exatamente à referência real (88,5\% de acerto exato entre as sequências aceitas), resultando em 66,9\% de acurácia sob o critério estrito de ponta a ponta.
 
-Appendixes, if needed, appear before the acknowledgment.
+A diferença observada entre a robustez dos estágios iniciais de localização e classificação e a taxa final de leitura exata evidencia que o reconhecimento individual de caracteres permanece como o principal gargalo do sistema, sobretudo em imagens com baixa resolução, desfoque de movimento ou ângulos oblíquos severos. Embora os resultados confirmem que a introdução de contexto geométrico e restrições gramaticais limita a emissão de leituras estruturalmente inválidas, a avaliação integrada realizada não isola a contribuição individual de cada mecanismo.
 
-\section*{Acknowledgment}
+Como trabalhos futuros, prevê-se a realização de estudos de ablação por componente para quantificar o impacto isolado da validação espacial, da retificação condicional, do roteamento híbrido e da correção gramatical, bem como o aprimoramento da etapa de reconhecimento de caracteres sob condições adversas de captura e a extensão da avaliação para placas de motocicletas em duas linhas e outros padrões veiculares. Além disso, o avanço para técnicas de otimização de inferência --- incluindo quantização nos formatos FP16 e INT8, poda estruturada (\emph{pruning}) e aceleração via TensorRT --- viabilizará testes comparativos em dispositivos embarcados de borda, como Jetson Orin Nano e Raspberry Pi 5, bem como ensaios operacionais integrados a veículos aéreos não tripulados.
 
-The preferred spelling of the word ``acknowledgment'' in American English is 
-without an ``e'' after the ``g.'' Use the singular heading even if you have 
-many acknowledgments. Avoid expressions such as ``One of us (S.B.A.) would 
-like to thank $\ldots$ .'' Instead, write ``F. A. Author thanks $\ldots$ .'' In most 
-cases, sponsor and financial support acknowledgments are placed in the 
-unnumbered footnote on the first page, not here.
+%\appendices
+%Appendixes, if needed, appear before the acknowledgment.
+
+\section*{Agradecimentos}
+P. H. S. Barbosa e T. A. Morais agradecem à Universidade Federal de Itajubá (UNIFEI) pela formação acadêmica e pelo suporte institucional ao longo da graduação e do desenvolvimento deste trabalho de conclusão de curso. Expressam também especial agradecimento ao orientador, Prof. Dr. João Paulo Reus Rodrigues Leite, e ao coorientador, Prof. Dr. Eduardo Henrique Teixeira, pela orientação contínua, pelas discussões técnicas e pelo acompanhamento crítico durante todas as etapas da pesquisa.
 
 \section*{References and Footnotes}
 
