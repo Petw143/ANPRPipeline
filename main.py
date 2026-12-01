@@ -33,15 +33,47 @@ def _extrair_placa_do_rotulo(rotulo_esperado):
 def _extrair_modelo_do_rotulo(rotulo_esperado):
     if isinstance(rotulo_esperado, dict):
         modelo = rotulo_esperado.get("modelo")
+        if isinstance(modelo, list):
+            modelos_limpos = [
+                str(m).strip().lower()
+                for m in modelo
+                if m is not None and str(m).strip()
+            ]
+            return modelos_limpos or None
         if modelo is not None:
-            return str(modelo).strip().lower()
+            modelo_limpo = str(modelo).strip().lower()
+            return modelo_limpo or None
     return None
 
 
 def _formatar_modelo(modelo):
     if modelo is None:
         return "não informado"
+    if isinstance(modelo, list):
+        unicos = list(
+            dict.fromkeys(
+                str(m).strip().lower()
+                for m in modelo
+                if m is not None and str(m).strip()
+            )
+        )
+        return ", ".join(unicos) if unicos else "não informado"
     return str(modelo).strip().lower()
+
+
+def comparar_modelo_com_rotulo(modelo_detectado, rotulo_esperado):
+    """
+    Compara o modelo de placa detectado com o modelo esperado do rótulo.
+    Suporta string única e lista de strings (ex.: imagem com múltiplas placas).
+    """
+    modelo_esperado = _extrair_modelo_do_rotulo(rotulo_esperado)
+    if modelo_esperado is None or not modelo_detectado:
+        return None
+
+    detectado_limpo = str(modelo_detectado).strip().lower()
+    if isinstance(modelo_esperado, list):
+        return detectado_limpo in modelo_esperado
+    return detectado_limpo == modelo_esperado
 
 
 def comparar_placa_com_rotulo(placa_obtida, rotulo_esperado):
@@ -150,13 +182,11 @@ def processar_diretorio_teste(
 
             modelo_esperado = _extrair_modelo_do_rotulo(rotulo_esperado)
             modelo_detectado = str(resultado.get('tipo', '')).strip().lower() or None
-            modelo_correto = None
-            if modelo_esperado is not None and modelo_detectado is not None:
-                modelo_correto = modelo_esperado == modelo_detectado
-                if modelo_correto:
-                    classificacoes_modelo_corretas += 1
-                else:
-                    classificacoes_modelo_erradas += 1
+            modelo_correto = comparar_modelo_com_rotulo(modelo_detectado, rotulo_esperado)
+            if modelo_correto is True:
+                classificacoes_modelo_corretas += 1
+            elif modelo_correto is False:
+                classificacoes_modelo_erradas += 1
 
             padrao = "mercosul" if modelo_detectado == "mercosul" else "antigo" if modelo_detectado in {"renavam", "antigo"} else "mercosul"
             validacao_bruta = validar_placa(placa_bruta, padrao=padrao)
@@ -253,24 +283,30 @@ def processar_diretorio_teste(
                 'erro': str(e)
             })
 
+    pct_sucessos = (sucessos / total * 100) if total > 0 else 0.0
+    pct_falhas = (falhas / total * 100) if total > 0 else 0.0
+    pct_acertos_ocr = (acertos_ocr / total * 100) if total > 0 else 0.0
+    pct_erros_ocr = (erros_ocr / total * 100) if total > 0 else 0.0
+    pct_placas_validas = (placas_validas / sucessos * 100) if sucessos > 0 else 0.0
+
     # Resumo final
     print("\n" + "=" * 80)
     print("** Avaliação completa do pipeline end-to-end.")
     print("=" * 80)
     print(f"Total de imagens: {total}")
-    print(f"Sucessos na detecção carro-placa: {sucessos} ({sucessos/total*100:.1f}%)")
-    print(f"Falhas na detecção: {falhas} ({falhas/total*100:.1f}%)")
+    print(f"Sucessos na detecção carro-placa: {sucessos} ({pct_sucessos:.1f}%)")
+    print(f"Falhas na detecção: {falhas} ({pct_falhas:.1f}%)")
     print("-" * 80)
     print(f"** Resultados da detecção.**")
-    print(f"   - Acertos de OCR (Predito == Esperado): {acertos_ocr} ({acertos_ocr/total*100:.1f}%)")
-    print(f"   - Erros de OCR: {erros_ocr} ({erros_ocr/total*100:.1f}%)")
+    print(f"   - Acertos de OCR (Predito == Esperado): {acertos_ocr} ({pct_acertos_ocr:.1f}%)")
+    print(f"   - Erros de OCR: {erros_ocr} ({pct_erros_ocr:.1f}%)")
     print("-" * 80)
     print(f"** Resultados da classificação do tipo de placa.**")
     print(f"   - Classificações de modelo corretas: {classificacoes_modelo_corretas}")
     print(f"   - Classificações de modelo incorretas: {classificacoes_modelo_erradas}")
     print("-" * 80)
     print(f"** Resultados da leitura de caracteres.**")
-    print(f"   - Placas válidas no Regex: {placas_validas} ({placas_validas/sucessos*100:.1f}% dos sucessos)")
+    print(f"   - Placas válidas no Regex: {placas_validas} ({pct_placas_validas:.1f}% dos sucessos)")
     print(f"   - Placas inválidas no Regex: {placas_invalidas}")
     print("-" * 80)
     print(f"** Impacto do Regex.**")
