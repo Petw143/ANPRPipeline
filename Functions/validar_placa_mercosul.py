@@ -1,6 +1,18 @@
 import re
 
 
+def normalizar_padrao_placa(padrao: str) -> str:
+    """Normaliza o identificador do padrão de placa ('renavam' -> 'antigo', 'piv' -> 'mercosul')."""
+    if not isinstance(padrao, str):
+        return ""
+    padrao_limpo = padrao.strip().lower()
+    if padrao_limpo in {"antigo", "renavam"}:
+        return "antigo"
+    if padrao_limpo in {"mercosul", "piv"}:
+        return "mercosul"
+    return padrao_limpo
+
+
 def validar_placa(placa_string: str, padrao: str = "mercosul"):
     """
     Valida uma string contra o padrão de placas Mercosul (PIV)
@@ -18,6 +30,7 @@ def validar_placa(placa_string: str, padrao: str = "mercosul"):
         ou False se não for válida.
     """
     placa_normalizada = placa_string.upper()
+    padrao = normalizar_padrao_placa(padrao)
 
     pattern_mercosul = r"^[A-Z]{3}\d[A-Z]\d{2}$"
     pattern_antigo = r"^[A-Z]{3}\d{4}$"
@@ -88,6 +101,7 @@ def corrigir_placa(placa_string: str, padrao: str = "mercosul"):
         placa não bater com o padrão esperado.
     """
     placa_normalizada = placa_string.upper()
+    padrao = normalizar_padrao_placa(padrao)
 
     if padrao == "ambos":
         for p in ("mercosul", "antigo"):

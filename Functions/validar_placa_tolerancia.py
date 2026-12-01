@@ -4,7 +4,7 @@ ATENÇÃO: Esta função é APENAS para logging/métricas, NÃO para aceitar pla
 """
 
 import logging
-from Functions.validar_placa_mercosul import validar_placa
+from Functions.validar_placa_mercosul import normalizar_padrao_placa, validar_placa
 
 
 def validar_com_tolerancia(placa_string, padrao="mercosul"):
@@ -31,6 +31,7 @@ def validar_com_tolerancia(placa_string, padrao="mercosul"):
         >>> # Útil para identificar que o modelo confundiu O com 0
     """
     # Validar original primeiro
+    padrao = normalizar_padrao_placa(padrao)
     if validar_placa(placa_string, padrao):
         return (placa_string, False, None)
     

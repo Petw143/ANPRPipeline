@@ -194,7 +194,7 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
         tuple: (placa_final, valida, confianca_media_caracteres, placa_bruta)
     """
     # Selecionar modelo baseado no tipo de placa
-    if tipo_placa == "antigo":
+    if str(tipo_placa).strip().lower() in {"antigo", "renavam"}:
         modelo_caracteres = modelo_renavam
         padrao_validacao = "antigo"
     else:  # mercosul
@@ -351,7 +351,7 @@ def processar_placa(imagem_path,
     
     if usar_classificacao_cor:
         # Classificação por análise de cor (histograma HSV)
-        tipo_placa_cor, conf_cor, pct_azul = classificar_placa_por_cor(imagem_placa_processada)
+        tipo_placa_cor, conf_cor, pct_azul = classificar_placa_por_cor(imagem_para_classificar)
         
         if conf_cor >= limiar_confianca_cor:
             # Confiança suficiente → usar classificação por cor

@@ -5,12 +5,14 @@ import os
 def _normalizar_modelo(tipo_placa):
     if not tipo_placa:
         return None
+    if isinstance(tipo_placa, list):
+        return [_normalizar_modelo(t) for t in tipo_placa]
 
     tipo = str(tipo_placa).strip().lower()
-    if tipo == "mercosul":
+    if tipo in {"mercosul", "piv"}:
         return "mercosul"
     if tipo in {"antigo", "renavam"}:
-        return "renavam"
+        return "antigo"
     return tipo
 
 
