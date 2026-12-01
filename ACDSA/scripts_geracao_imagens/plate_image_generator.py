@@ -1,7 +1,9 @@
+import argparse
 import matplotlib.pyplot as plt
 import matplotlib.image as mpimg
 import numpy as np
 import os
+from pathlib import Path
 from PIL import Image
 
 # Configure Matplotlib to use an academic style (Serif font, similar to IEEE papers)
@@ -62,10 +64,31 @@ def create_plate_comparison(path_mercosur, path_renavam, output_filename="plate_
     # Show the plot on screen (optional)
     # plt.show()
 
+def main():
+    parser = argparse.ArgumentParser(
+        description="Gera figura comparativa IEEE entre placa Mercosul e RENAVAM."
+    )
+    parser.add_argument(
+        "--mercosur",
+        type=Path,
+        default=Path("placa-mercosul.png"),
+        help="Caminho da imagem de placa Mercosul.",
+    )
+    parser.add_argument(
+        "--renavam",
+        type=Path,
+        default=Path("placa-renavam.jpg"),
+        help="Caminho da imagem de placa RENAVAM.",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("plate_standards_comparison.png"),
+        help="Arquivo de saída (PNG, 300 DPI).",
+    )
+    args = parser.parse_args()
+    create_plate_comparison(str(args.mercosur), str(args.renavam), str(args.output))
+
+
 if __name__ == "__main__":
-    # TODO: CHANGE THESE PATHS TO YOUR ACTUAL IMAGE LOCATIONS
-    real_path_mercosur = "C:/Users/eduar/Documents/Pedro/Pipeline-Deteccao/placa-mercosul.png"
-    real_path_renavam = "C:/Users/eduar/Documents/Pedro/Pipeline-Deteccao/placa-renavam.jpg"
-    output_png = "plate_standards_comparison.png"
-    
-    create_plate_comparison(real_path_mercosur, real_path_renavam, output_png)
+    main()

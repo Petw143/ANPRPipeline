@@ -152,7 +152,7 @@ def _choose_best_pair(results):
 
 def gerar_figura_validacao_espacial(
     imagem_path,
-    modelo_deteccao_path="Models/V26/V26Nano/Nano_Dataset_Matheus_Car_Plate.pt",
+    modelo_deteccao_path="Models/V26/V26Medium/detection.pt",
     output_prefix="spatial_validation_figure",
     tolerancia_percentual=0.05,
     limiar_score=0.35,
@@ -185,7 +185,7 @@ def gerar_figura_validacao_espacial(
     )
 
     placa_crop = crop_placa(imagem, placa_bbox)
-    decisao = "VALID" if score_total >= limiar_score else "OUT OF CONTEXT"
+    decisao = "VALID" if score_geom >= limiar_score else "OUT OF CONTEXT"
 
     fig, axes = plt.subplots(
         1, 2, figsize=(7.16, 4.2), dpi=300, facecolor=COLOR_BG,
@@ -215,7 +215,7 @@ def gerar_figura_validacao_espacial(
 
     ax_img.text(
         0.02, 0.02,
-        f"score_total = {score_total:.3f}   threshold = {limiar_score:.2f}\ndecision = {decisao}",
+        f"score_geom = {score_geom:.3f} (total = {score_total:.3f})   threshold = {limiar_score:.2f}\ndecision = {decisao}",
         transform=ax_img.transAxes, fontsize=8.6, va="bottom", ha="left", color=COLOR_TEXT,
         bbox=dict(facecolor="white", edgecolor=COLOR_GRAY, linewidth=0.5, alpha=0.97, boxstyle="round,pad=0.24"),
         zorder=10,
@@ -287,7 +287,7 @@ def gerar_figura_validacao_espacial(
 def main():
     parser = argparse.ArgumentParser(description="Generate a refined spatial validation figure using a real image.")
     parser.add_argument("--image", default="Dataset/Test/1.jpg", help="Input image path")
-    parser.add_argument("--model", default="Models/V26/V26Nano/Nano_Dataset_Matheus_Car_Plate.pt", help="Detection model path")
+    parser.add_argument("--model", default="Models/V26/V26Medium/detection.pt", help="Detection model path")
     parser.add_argument("--output-prefix", default="spatial_validation_refined", help="Output file prefix")
     parser.add_argument("--title", default=None, help="Optional title for panel (a)")
     parser.add_argument("--threshold", type=float, default=0.35, help="Acceptance threshold")

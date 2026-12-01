@@ -1,0 +1,6 @@
+# Dependências adicionais para geração de figuras IEEE (ACDSA/) e notebooks de treinamento (Notebooks/)
+-r requirements.txt
+matplotlib>=3.10.0
+Pillow>=10.0.0
+pandas>=2.0.0
+roboflow>=1.1.0
