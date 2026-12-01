@@ -304,11 +304,9 @@ def processar_placa(imagem_path,
     caminho_debug = None
     caminho_debug_crop = None
     
-    # Carregar modelos COM CACHE (só carrega na primeira vez!)
+    # Carregar apenas o detector inicial (modelos de classificação/OCR são carregados sob demanda)
     modelo_deteccao = carregar_modelo_com_cache(modelo_deteccao_path, task='detect')
-    modelo_piv = carregar_modelo_com_cache(modelo_piv_path, task='detect')
-    modelo_renavam = carregar_modelo_com_cache(modelo_renavam_path, task='detect')
-    
+
     # Modelo de classificação só é carregado se necessário
     modelo_classificacao = None
     if not usar_classificacao_cor:
@@ -413,7 +411,15 @@ def processar_placa(imagem_path,
 
         logging.info(f"Debug pré-processado salvo: {caminho_debug}")
     
-    # Etapa 3: Detectar e ler caracteres (usando imagem pré-processada)
+    # Etapa 3: Carregar sob demanda apenas o modelo de OCR correspondente ao tipo classificado
+    modelo_piv = None
+    modelo_renavam = None
+    if str(tipo_placa).strip().lower() in {"antigo", "renavam"}:
+        modelo_renavam = carregar_modelo_com_cache(modelo_renavam_path, task='detect')
+    else:
+        modelo_piv = carregar_modelo_com_cache(modelo_piv_path, task='detect')
+
+    # Detectar e ler caracteres (usando imagem pré-processada)
     placa_final, valida, conf_caracteres, placa_bruta = detectar_e_ler_caracteres(
         imagem_placa_processada, tipo_placa, modelo_piv, modelo_renavam,
         salvar_resultados=salvar_resultados_yolo

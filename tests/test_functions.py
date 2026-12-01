@@ -2,9 +2,10 @@
 
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import cv2
 import numpy as np
@@ -13,6 +14,12 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from Functions.cache_modelos import (
+    ModelosNaoEncontradosError,
+    carregar_modelo_com_cache,
+    limpar_cache,
+    listar_modelos_em_cache,
+)
 from Functions.classificar_placa_por_cor import (
     calcular_percentual_azul,
     classificar_placa_por_cor,
@@ -236,6 +243,66 @@ class MelhorarQualidadeTests(unittest.TestCase):
         melhorada = aplicar_melhorias_condicionais(crop_pequeno, 0.95)
         self.assertEqual(melhorada.shape, (107, 320, 3))
         self.assertLess(melhorada.shape[1], 800)
+
+
+class CacheModelosELazyLoadingTests(unittest.TestCase):
+    def setUp(self):
+        limpar_cache()
+
+    def tearDown(self):
+        limpar_cache()
+
+    def test_cache_chave_abspath_e_task_e_diretorio_ncnn(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            modelo_arq = Path(tmp) / "modelo.pt"
+            modelo_arq.write_bytes(b"fake")
+            modelo_dir = Path(tmp) / "modelo_ncnn_model"
+            modelo_dir.mkdir()
+
+            with patch("Functions.cache_modelos.YOLO", side_effect=lambda path, task="detect": f"{Path(path).name}:{task}") as mock_yolo:
+                rel_path = Path(tmp) / "." / "modelo.pt"
+                m1 = carregar_modelo_com_cache(str(modelo_arq), task="detect")
+                m2 = carregar_modelo_com_cache(str(rel_path), task="detect")
+                m3 = carregar_modelo_com_cache(str(modelo_arq), task="classify")
+                m_dir = carregar_modelo_com_cache(str(modelo_dir), task="detect")
+
+            self.assertEqual(m1, m2)
+            self.assertNotEqual(m1, m3)
+            self.assertEqual(m_dir, "modelo_ncnn_model:detect")
+            self.assertEqual(mock_yolo.call_count, 3)
+            self.assertEqual(len(listar_modelos_em_cache()), 3)
+
+    def test_modelo_ausente_nao_trava_em_prompt(self):
+        with patch("builtins.input", side_effect=AssertionError("Não deveria chamar input()")):
+            with self.assertRaises(ModelosNaoEncontradosError):
+                carregar_modelo_com_cache("/caminho/inexistente/peso.pt", permitir_prompt=False)
+
+    def test_lazy_loading_carrega_apenas_modelo_ocr_necessario(self):
+        import pipeline
+
+        crop_fake = np.full((60, 200, 3), 150, dtype=np.uint8)
+        for tipo_esperado, modelo_esperado, modelo_ignorado in [
+            ("mercosul", "mercosur.pt", "renavam.pt"),
+            ("antigo", "renavam.pt", "mercosur.pt"),
+        ]:
+            carregados = []
+
+            def fake_loader(path, task="detect"):
+                carregados.append((Path(path).name, task))
+                return MagicMock()
+
+            with patch("pipeline.cv2.imread", return_value=np.zeros((200, 200, 3), dtype=np.uint8)), \
+                 patch("pipeline.carregar_modelo_com_cache", side_effect=fake_loader), \
+                 patch("pipeline.detectar_e_validar_placa", return_value=(crop_fake, np.array([0, 0, 200, 60]), np.array([0, 0, 200, 200]), 0.9)), \
+                 patch("pipeline.corrigir_perspectiva_placa", return_value=crop_fake), \
+                 patch("pipeline.aplicar_melhorias_condicionais", return_value=crop_fake), \
+                 patch("pipeline.classificar_tipo_placa", return_value=(tipo_esperado, 0.99)), \
+                 patch("pipeline.detectar_e_ler_caracteres", return_value=("ABC1D23", True, 0.99, "ABC1D23")):
+                pipeline.processar_placa("fake.jpg", salvar_resultados_yolo=False)
+
+            nomes_carregados = [nome for nome, _ in carregados]
+            self.assertIn(modelo_esperado, nomes_carregados)
+            self.assertNotIn(modelo_ignorado, nomes_carregados)
 
 
 if __name__ == "__main__":
