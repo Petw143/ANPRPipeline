@@ -9,7 +9,7 @@ import logging
 from datetime import datetime
 from Functions.is_placa_dentro_do_carro import calcular_score_compatibilidade
 from Functions.crop_placa import crop_placa
-from Functions.ordenar_deteccoes_por_x import ordenar_deteccoes_por_x
+from Functions.ordenar_deteccoes_por_x import ordenar_caixas_ocr
 from Functions.validar_placa_mercosul import corrigir_placa
 from Functions.cache_modelos import carregar_modelo_com_cache
 from Functions.validar_placa_tolerancia import validar_com_tolerancia
@@ -218,11 +218,8 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
         exist_ok=False,
     )
     
-    # Converter para JSON
-    json_deteccoes = results[0].to_json()
-    
-    # Ordenar caracteres por coordenada X
-    placa_bruta = ordenar_deteccoes_por_x(json_deteccoes)
+    # Ordenar caracteres diretamente pelas caixas sem serializar JSON no hot path
+    placa_bruta = ordenar_caixas_ocr(results[0].boxes, results[0].names)
     
     # Validar e corrigir com regex
     placa_corrigida = corrigir_placa(placa_bruta, padrao=padrao_validacao)
@@ -236,7 +233,8 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
     else:
         confianca_media = 0.0
     
-    logging.debug("Detecções OCR: %s", json_deteccoes)
+    if logging.getLogger().isEnabledFor(logging.DEBUG):
+        logging.debug("Detecções OCR: %s", results[0].to_json())
 
     return placa_final, valida, confianca_media, placa_bruta
 
@@ -266,7 +264,8 @@ def processar_placa(imagem_path,
                     usar_preprocessamento_classificador=True,
                     indice_saida=None,
                     salvar_resultados_yolo=True,
-                    retornar_entradas_benchmark=False):
+                    retornar_entradas_benchmark=False,
+                    modo_embarcado=False):
     """
     Função principal do pipeline que orquestra todas as etapas
     
@@ -289,9 +288,16 @@ def processar_placa(imagem_path,
         usar_preprocessamento_classificador: Se False, o classificador Mercosul/Antigo recebe o crop
             ORIGINAL (sem correção de perspectiva / melhorias). O OCR continua usando a imagem pré-processada.
         indice_saida: Índice numérico usado para nomear a pasta de saída do YOLO
+        modo_embarcado: Se True, força desativação de todo I/O em disco
+            (`salvar_resultados_yolo=False`, `salvar_crop=False`, `debug_preprocessamento=False`).
     Returns:
         dict: Dicionário com todas as informações da placa processada
     """
+    if modo_embarcado:
+        salvar_crop = False
+        debug_preprocessamento = False
+        salvar_resultados_yolo = False
+
     # Carregar imagem
     imagem = cv2.imread(imagem_path)
     if imagem is None:

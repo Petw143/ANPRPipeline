@@ -1,4 +1,32 @@
 import json
+import logging
+
+
+def _para_lista(valores):
+    """Converte tensor PyTorch, ndarray NumPy ou sequência em lista Python."""
+    if hasattr(valores, "cpu"):
+        valores = valores.cpu()
+    if hasattr(valores, "numpy"):
+        valores = valores.numpy()
+    if hasattr(valores, "tolist"):
+        return valores.tolist()
+    return list(valores)
+
+
+def _ordenar_itens(itens, gap_vertical_minimo=14.0) -> str:
+    """Ordena itens já normalizados por linha (1 ou 2 linhas) e coordenada X."""
+    if not itens:
+        return ""
+    if len(itens) <= 1:
+        return "".join(item["name"] for item in itens)
+
+    agrupadas = _agrupar_em_duas_linhas(itens, gap_vertical_minimo=gap_vertical_minimo)
+    if agrupadas is not None:
+        ordenadas = agrupadas
+    else:
+        ordenadas = sorted(itens, key=lambda item: (item["x1"], item["cy"]))
+
+    return "".join(item["name"] for item in ordenadas)
 
 
 def _extrair_centros_caixas(deteccoes):
@@ -78,6 +106,41 @@ def _agrupar_em_duas_linhas(itens, gap_vertical_minimo=14.0):
     return linha_superior + linha_inferior
 
 
+def ordenar_caixas_ocr(boxes, names, gap_vertical_minimo: float = 14.0) -> str:
+    """
+    Ordena diretamente as caixas retornadas pelo YOLO (`results[0].boxes`)
+    sem serializar/desserializar JSON no hot path do pipeline.
+    """
+    if boxes is None or len(boxes) == 0:
+        return ""
+
+    coords_list = _para_lista(boxes.xyxy)
+    cls_list = _para_lista(boxes.cls)
+
+    itens = []
+    for coords, cls_val in zip(coords_list, cls_list):
+        x1, y1, x2, y2 = (float(coords[0]), float(coords[1]), float(coords[2]), float(coords[3]))
+        classe_id = int(cls_val)
+        if isinstance(names, dict):
+            nome = str(names.get(classe_id, ""))
+        else:
+            nome = str(names[classe_id]) if 0 <= classe_id < len(names) else ""
+        itens.append(
+            {
+                "name": nome,
+                "x1": x1,
+                "y1": y1,
+                "x2": x2,
+                "y2": y2,
+                "cx": (x1 + x2) / 2.0,
+                "cy": (y1 + y2) / 2.0,
+                "altura": max(1.0, y2 - y1),
+            }
+        )
+
+    return _ordenar_itens(itens, gap_vertical_minimo=gap_vertical_minimo)
+
+
 def ordenar_deteccoes_por_x(json_string: str, gap_vertical_minimo: float = 14.0) -> str:
     """
     Ordena as detecções do YOLO por linha e coluna e retorna a string concatenada.
@@ -101,20 +164,11 @@ def ordenar_deteccoes_por_x(json_string: str, gap_vertical_minimo: float = 14.0)
             return ""
 
         itens = _extrair_centros_caixas(dados_deteccao)
-        if len(itens) <= 1:
-            return "".join(item["name"] for item in itens)
-
-        agrupadas = _agrupar_em_duas_linhas(itens, gap_vertical_minimo=gap_vertical_minimo)
-        if agrupadas is not None:
-            ordenadas = agrupadas
-        else:
-            ordenadas = sorted(itens, key=lambda item: (item["x1"], item["cy"]))
-
-        return "".join(item["name"] for item in ordenadas)
+        return _ordenar_itens(itens, gap_vertical_minimo=gap_vertical_minimo)
 
     except json.JSONDecodeError as e:
-        print(f"Erro ao processar o JSON: {e}")
+        logging.warning("Erro ao processar o JSON: %s", e)
         return ""
     except KeyError as e:
-        print(f"Erro: Chave não encontrada no JSON. Verifique o formato. Chave: {e}")
+        logging.warning("Chave não encontrada no JSON. Verifique o formato. Chave: %s", e)
         return ""

@@ -35,7 +35,10 @@ from Functions.melhorar_qualidade_placa import (
     aplicar_melhorias_condicionais,
     upscale_e_melhorar_contraste,
 )
-from Functions.ordenar_deteccoes_por_x import ordenar_deteccoes_por_x
+from Functions.ordenar_deteccoes_por_x import (
+    ordenar_caixas_ocr,
+    ordenar_deteccoes_por_x,
+)
 from Functions.validar_placa_mercosul import (
     corrigir_placa,
     normalizar_padrao_placa,
@@ -135,6 +138,49 @@ class OrdenarDeteccoesTests(unittest.TestCase):
         self.assertEqual(ordenar_deteccoes_por_x("[]"), "")
         self.assertEqual(ordenar_deteccoes_por_x("{json_invalido"), "")
         self.assertEqual(ordenar_deteccoes_por_x(json.dumps([_det("X", 0, 0, 10, 20)])), "X")
+
+    def test_ordenar_caixas_ocr_equivalente_ao_json(self):
+        class _FakeBoxes:
+            def __init__(self, itens):
+                self.xyxy = np.array(
+                    [[d["box"]["x1"], d["box"]["y1"], d["box"]["x2"], d["box"]["y2"]] for d in itens],
+                    dtype=np.float32,
+                )
+                nomes_unicos = sorted({d["name"] for d in itens})
+                self._names = {i: n for i, n in enumerate(nomes_unicos)}
+                inv = {n: i for i, n in self._names.items()}
+                self.cls = np.array([inv[d["name"]] for d in itens], dtype=np.int64)
+
+            def __len__(self):
+                return len(self.xyxy)
+
+        uma_linha = [
+            _det("3", 70, 10, 80, 40),
+            _det("A", 10, 10, 20, 40),
+            _det("2", 60, 10, 68, 40),
+            _det("B", 22, 10, 32, 40),
+            _det("C", 34, 10, 44, 40),
+            _det("D", 50, 10, 58, 40),
+            _det("1", 45, 10, 49, 40),
+        ]
+        duas_linhas = [
+            _det("4", 60, 60, 75, 95),
+            _det("B", 30, 10, 45, 45),
+            _det("1", 10, 60, 25, 95),
+            _det("C", 50, 10, 65, 45),
+            _det("3", 42, 60, 58, 95),
+            _det("A", 10, 10, 25, 45),
+            _det("2", 26, 60, 40, 95),
+        ]
+        for caso in (uma_linha, duas_linhas):
+            fb = _FakeBoxes(caso)
+            self.assertEqual(
+                ordenar_caixas_ocr(fb, fb._names),
+                ordenar_deteccoes_por_x(json.dumps(caso)),
+            )
+
+        self.assertEqual(ordenar_caixas_ocr(None, {}), "")
+        self.assertEqual(ordenar_caixas_ocr(_FakeBoxes([]), {}), "")
 
 
 class ValidacaoEspacialECropTests(unittest.TestCase):
@@ -303,6 +349,42 @@ class CacheModelosELazyLoadingTests(unittest.TestCase):
             nomes_carregados = [nome for nome, _ in carregados]
             self.assertIn(modelo_esperado, nomes_carregados)
             self.assertNotIn(modelo_ignorado, nomes_carregados)
+
+    def test_modo_embarcado_desliga_todo_io_de_disco(self):
+        import pipeline
+
+        crop_fake = np.full((60, 200, 3), 150, dtype=np.uint8)
+        flags_det = {}
+
+        def fake_det_validar(img, mod, indice_saida=None, salvar_resultados=True):
+            flags_det["det_salvar"] = salvar_resultados
+            return (crop_fake, np.array([0, 0, 200, 60]), np.array([0, 0, 200, 200]), 0.9)
+
+        def fake_ocr(img, tipo, piv, renavam, salvar_resultados=True):
+            flags_det["ocr_salvar"] = salvar_resultados
+            return ("ABC1D23", True, 0.99, "ABC1D23")
+
+        with patch("pipeline.cv2.imread", return_value=np.zeros((200, 200, 3), dtype=np.uint8)), \
+             patch("pipeline.cv2.imwrite", side_effect=AssertionError("Não deveria gravar arquivos")), \
+             patch("pipeline.carregar_modelo_com_cache", return_value=MagicMock()), \
+             patch("pipeline.detectar_e_validar_placa", side_effect=fake_det_validar), \
+             patch("pipeline.corrigir_perspectiva_placa", return_value=crop_fake), \
+             patch("pipeline.aplicar_melhorias_condicionais", return_value=crop_fake), \
+             patch("pipeline.classificar_tipo_placa", return_value=("mercosul", 0.99)), \
+             patch("pipeline.detectar_e_ler_caracteres", side_effect=fake_ocr):
+            res = pipeline.processar_placa(
+                "fake.jpg",
+                salvar_crop=True,
+                debug_preprocessamento=True,
+                salvar_resultados_yolo=True,
+                modo_embarcado=True,
+            )
+
+        self.assertFalse(flags_det["det_salvar"])
+        self.assertFalse(flags_det["ocr_salvar"])
+        self.assertIsNone(res["crop_salvo"])
+        self.assertIsNone(res["debug_preprocessado"])
+        self.assertIsNone(res["debug_crop"])
 
 
 if __name__ == "__main__":
