@@ -250,28 +250,28 @@ def corrigir_perspectiva_placa(
 
 def ordenar_pontos(pontos):
     """
-    Ordena 4 pontos na ordem: top-left, top-right, bottom-right, bottom-left
-    
+    Ordena 4 pontos na ordem: top-left, top-right, bottom-right, bottom-left.
+    Usa particionamento esquerda/direita por X e ordenação vertical por Y,
+    evitando colisão de vértices em polígonos rotacionados próximos de 45°.
+
     Args:
         pontos: Array numpy com 4 pontos (x, y)
-        
+
     Returns:
         Array numpy com pontos ordenados
     """
-    # Inicializar array de pontos ordenados
-    ordenado = np.zeros((4, 2), dtype=np.float32)
-    
-    # Somar coordenadas: top-left terá a menor soma, bottom-right terá a maior
-    soma = pontos.sum(axis=1)
-    ordenado[0] = pontos[np.argmin(soma)]  # top-left
-    ordenado[2] = pontos[np.argmax(soma)]  # bottom-right
-    
-    # Diferença: top-right terá a menor diferença, bottom-left terá a maior
-    diff = np.diff(pontos, axis=1)
-    ordenado[1] = pontos[np.argmin(diff)]  # top-right
-    ordenado[3] = pontos[np.argmax(diff)]  # bottom-left
-    
-    return ordenado
+    pts = np.asarray(pontos, dtype=np.float32).reshape(4, 2)
+
+    indices_x = sorted(range(4), key=lambda i: (float(pts[i, 0]), float(pts[i, 1])))
+    esquerda = [pts[i] for i in indices_x[:2]]
+    direita = [pts[i] for i in indices_x[2:]]
+
+    esquerda.sort(key=lambda p: (float(p[1]), float(p[0])))
+    direita.sort(key=lambda p: (float(p[1]), float(p[0])))
+
+    tl, bl = esquerda[0], esquerda[1]
+    tr, br = direita[0], direita[1]
+    return np.array([tl, tr, br, bl], dtype=np.float32)
 
 
 def calcular_dimensoes_warp(pontos):

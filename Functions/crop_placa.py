@@ -1,3 +1,4 @@
+import logging
 import cv2
 import numpy as np
 
@@ -5,6 +6,7 @@ import numpy as np
 def crop_placa(imagem_original, placa_bbox):
     """
     Realiza o corte (crop) da placa na imagem original com base nas coordenadas da bounding box.
+    Aplica clamping seguro aos limites da imagem quando há leve extrapolação nas bordas.
 
     Args:
         imagem_original (np.array): Imagem original carregada com OpenCV.
@@ -12,8 +14,12 @@ def crop_placa(imagem_original, placa_bbox):
 
     Returns:
         np.array: Imagem da placa cortada.
-        None: Se as coordenadas forem inválidas.
+        None: Se a imagem for inválida ou a bounding box não tiver área dentro dos limites.
     """
+    if imagem_original is None or imagem_original.size == 0:
+        logging.warning("Imagem vazia fornecida para crop_placa.")
+        return None
+
     x1, y1, x2, y2 = [int(coord) for coord in placa_bbox]
 
     shape = imagem_original.shape
@@ -22,21 +28,26 @@ def crop_placa(imagem_original, placa_bbox):
     elif len(shape) == 2:
         altura_img, largura_img = shape
     else:
-        print(f"Erro: Formato de imagem inesperado: shape={shape}")
+        logging.warning(f"Formato de imagem inesperado em crop_placa: shape={shape}")
         return None
 
-    if not (
-        0 <= x1 < largura_img
-        and 0 <= y1 < altura_img
-        and 0 < x2 <= largura_img
-        and 0 < y2 <= altura_img
-        and x1 < x2
-        and y1 < y2
-    ):
-        print(
-            f"Erro: Coordenadas da placa ({placa_bbox}) estão fora dos limites da imagem "
-            f"({largura_img}x{altura_img}) ou são inválidas (x1>=x2 ou y1>=y2)."
+    if x1 >= x2 or y1 >= y2:
+        logging.warning(f"Coordenadas invertidas ou vazias em crop_placa: {placa_bbox}")
+        return None
+
+    if x2 <= 0 or y2 <= 0 or x1 >= largura_img or y1 >= altura_img:
+        logging.warning(
+            f"Coordenadas da placa ({placa_bbox}) totalmente fora dos limites "
+            f"({largura_img}x{altura_img})."
         )
+        return None
+
+    x1 = max(0, min(x1, largura_img))
+    y1 = max(0, min(y1, altura_img))
+    x2 = max(0, min(x2, largura_img))
+    y2 = max(0, min(y2, altura_img))
+
+    if x1 >= x2 or y1 >= y2:
         return None
 
     return imagem_original[y1:y2, x1:x2]

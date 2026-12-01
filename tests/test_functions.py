@@ -17,6 +17,7 @@ from Functions.classificar_placa_por_cor import (
     calcular_percentual_azul,
     classificar_placa_por_cor,
 )
+from Functions.corrigir_perspectiva import ordenar_pontos
 from Functions.crop_placa import crop_placa
 from Functions.extrair_rotulos import _normalizar_modelo
 from Functions.is_placa_dentro_do_carro import (
@@ -154,10 +155,36 @@ class ValidacaoEspacialECropTests(unittest.TestCase):
         crop_gray = crop_placa(gray, [0, 0, 50, 25])
         self.assertEqual(crop_gray.shape, (25, 50))
 
-        self.assertIsNone(crop_placa(img, [-1, 10, 50, 40]))
-        self.assertIsNone(crop_placa(img, [10, 10, 250, 40]))
+        # Clamping seguro em bordas levemente extrapoladas
+        crop_esq = crop_placa(img, [-5, 10, 50, 40])
+        self.assertIsNotNone(crop_esq)
+        self.assertEqual(crop_esq.shape, (30, 50, 3))
+
+        crop_dir = crop_placa(img, [10, 10, 250, 40])
+        self.assertIsNotNone(crop_dir)
+        self.assertEqual(crop_dir.shape, (30, 190, 3))
+
+        # Casos totalmente fora ou inválidos retornam None
+        self.assertIsNone(crop_placa(img, [-50, 10, -5, 40]))
+        self.assertIsNone(crop_placa(img, [220, 10, 260, 40]))
         self.assertIsNone(crop_placa(img, [50, 10, 20, 40]))
         self.assertIsNone(crop_placa(np.zeros((10,), dtype=np.uint8), [0, 0, 5, 1]))
+
+    def test_ordenar_pontos_retangulo_e_losango_45_graus(self):
+        ret = np.array([[300, 150], [100, 50], [100, 150], [300, 50]], dtype=np.float32)
+        ord_ret = ordenar_pontos(ret)
+        np.testing.assert_array_equal(
+            ord_ret,
+            np.array([[100, 50], [300, 50], [300, 150], [100, 150]], dtype=np.float32),
+        )
+
+        losango = np.array([[50, 100], [100, 50], [0, 50], [50, 0]], dtype=np.float32)
+        ord_los = ordenar_pontos(losango)
+        self.assertEqual(len({tuple(p) for p in ord_los}), 4)
+        np.testing.assert_array_equal(
+            ord_los,
+            np.array([[50, 0], [100, 50], [50, 100], [0, 50]], dtype=np.float32),
+        )
 
 
 class ClassificacaoCorERotulosTests(unittest.TestCase):
