@@ -7,7 +7,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import cv2
 import numpy as np
@@ -17,6 +18,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 import main
+import pipeline
 
 
 class MainHelpersTests(unittest.TestCase):
@@ -97,6 +99,200 @@ class ProcessarDiretorioTesteMockTests(unittest.TestCase):
             self.assertTrue(item["comparacao_modelo"])
             self.assertTrue(item["passou_somente_por_regex"])
             self.assertIn("Placa bruta (OCR): AP09911", buf.getvalue())
+
+    def test_processar_diretorio_teste_repassa_formato_device_e_modo_embarcado(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            img_path = Path(tmp) / "1.jpg"
+            cv2.imwrite(str(img_path), np.zeros((40, 80, 3), dtype=np.uint8))
+            rotulos_path = Path(tmp) / "rotulos.json"
+            rotulos_path.write_text(json.dumps({"1.jpg": {"placa": "RIZ0D33", "modelo": "mercosul"}}), encoding="utf-8")
+
+            chamadas = []
+
+            def fake_processar(caminho, **kwargs):
+                chamadas.append(kwargs)
+                return {
+                    "placa": "RIZ0D33",
+                    "placa_bruta": "RIZ0D33",
+                    "tipo": "mercosul",
+                    "valida": True,
+                    "metodo_classificacao": "modelo",
+                    "confianca": {
+                        "deteccao_placa": 0.95,
+                        "classificacao": 0.99,
+                        "caracteres_media": 0.92,
+                    },
+                }
+
+            with patch("main.processar_placa", side_effect=fake_processar):
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    resultados = main.processar_diretorio_teste(
+                        diretorio_test=tmp,
+                        caminho_rotulos=str(rotulos_path),
+                        formato_modelo="engine",
+                        device="0",
+                        modo_embarcado=True,
+                    )
+
+            self.assertEqual(len(resultados), 1)
+            self.assertEqual(chamadas[0]["formato_modelo"], "engine")
+            self.assertEqual(chamadas[0]["device"], "0")
+            self.assertTrue(chamadas[0]["modo_embarcado"])
+            self.assertFalse(chamadas[0]["salvar_crop"])
+            self.assertIn("Tempo total:", buf.getvalue())
+
+    def test_cli_main_lote_repassa_argumentos(self):
+        with patch("main.processar_diretorio_teste", return_value=[]) as mock_lote:
+            codigo = main.main(
+                ["--lote", "--formato", "onnx", "--device", "cpu", "--modo-embarcado", "--limite", "5"]
+            )
+
+        self.assertEqual(codigo, 0)
+        mock_lote.assert_called_once_with(
+            diretorio_test="Dataset/Test",
+            caminho_rotulos="./Dataset/dataset_rotulos.json",
+            limite=5,
+            debug_preprocessamento=False,
+            usar_classificacao_cor=False,
+            gerar_arquivo_resultados=False,
+            formato_modelo="onnx",
+            device="cpu",
+            modo_embarcado=True,
+        )
+
+
+class FormatoEDevicePipelineTests(unittest.TestCase):
+    def test_resolver_caminho_modelo_formato(self):
+        base_pt = "Models/V26/V26Medium/detection.pt"
+        self.assertEqual(pipeline.resolver_caminho_modelo_formato(base_pt, None), base_pt)
+        self.assertEqual(
+            pipeline.resolver_caminho_modelo_formato(base_pt, "onnx"),
+            "Models/V26/V26Medium/detection.onnx",
+        )
+        self.assertEqual(
+            pipeline.resolver_caminho_modelo_formato(base_pt, "engine"),
+            "Models/V26/V26Medium/detection.engine",
+        )
+        self.assertEqual(
+            pipeline.resolver_caminho_modelo_formato(base_pt, "ncnn"),
+            "Models/V26/V26Medium/detection_ncnn_model",
+        )
+        self.assertEqual(
+            pipeline.resolver_caminho_modelo_formato(base_pt, "_ncnn_model"),
+            "Models/V26/V26Medium/detection_ncnn_model",
+        )
+        self.assertEqual(
+            pipeline.resolver_caminho_modelo_formato(base_pt, "pt"),
+            base_pt,
+        )
+        self.assertEqual(
+            pipeline.resolver_caminho_modelo_formato("Models/V26/V26Medium/detection_ncnn_model", "pt"),
+            base_pt,
+        )
+        with self.assertRaises(ValueError):
+            pipeline.resolver_caminho_modelo_formato(base_pt, "tflite")
+
+    def test_processar_placa_aplica_formato_e_propaga_device(self):
+        carregados = []
+        chamadas_det = []
+        chamadas_cls = []
+        chamadas_ocr = []
+
+        class FakeTensor:
+            def __init__(self, arr):
+                self._arr = np.array(arr, dtype=np.float32)
+
+            def cpu(self):
+                return self
+
+            def numpy(self):
+                return self._arr
+
+            def __getitem__(self, item):
+                return self._arr[item]
+
+        class FakeBox:
+            def __init__(self, cls_id, conf, xyxy):
+                self.cls = [cls_id]
+                self.conf = [conf]
+                self.xyxy = [FakeTensor(xyxy)]
+
+        def fake_det_model(img, **kwargs):
+            chamadas_det.append(kwargs)
+            return [
+                SimpleNamespace(
+                    names={0: "carro", 1: "placa"},
+                    boxes=[
+                        FakeBox(0, 0.95, [10, 10, 290, 290]),
+                        FakeBox(1, 0.92, [50, 120, 250, 180]),
+                    ],
+                )
+            ]
+
+        def fake_cls_model(img, **kwargs):
+            chamadas_cls.append(kwargs)
+            return [
+                SimpleNamespace(
+                    names={0: "antigo", 1: "mercosul"},
+                    probs=SimpleNamespace(top1=1, top1conf=0.99),
+                )
+            ]
+
+        class FakeBoxes:
+            def __init__(self, caixas):
+                self._caixas = caixas
+                self.xyxy = FakeTensor([box.xyxy[0].numpy() for box in caixas])
+                self.cls = FakeTensor([box.cls[0] for box in caixas])
+
+            def __len__(self):
+                return len(self._caixas)
+
+            def __iter__(self):
+                return iter(self._caixas)
+
+        def fake_ocr_model(img, **kwargs):
+            chamadas_ocr.append(kwargs)
+            chars = "RIZ0D33"
+            nomes = {i: ch for i, ch in enumerate(chars)}
+            caixas = [
+                FakeBox(i, 0.95, [10 + i * 25, 10, 30 + i * 25, 50])
+                for i in range(len(chars))
+            ]
+            return [SimpleNamespace(names=nomes, boxes=FakeBoxes(caixas))]
+
+        def fake_loader(path, task="detect"):
+            carregados.append((Path(path).name, task))
+            if "detection" in Path(path).name:
+                return fake_det_model
+            if "classification" in Path(path).name:
+                return fake_cls_model
+            return fake_ocr_model
+
+        with patch("pipeline.cv2.imread", return_value=np.zeros((300, 300, 3), dtype=np.uint8)), \
+             patch("pipeline.carregar_modelo_com_cache", side_effect=fake_loader):
+            resultado = pipeline.processar_placa(
+                "fake.jpg",
+                formato_modelo="ncnn",
+                device="cpu",
+                modo_embarcado=True,
+            )
+
+        self.assertEqual(
+            carregados,
+            [
+                ("detection_ncnn_model", "detect"),
+                ("classification_ncnn_model", "classify"),
+                ("mercosur_ncnn_model", "detect"),
+            ],
+        )
+        self.assertEqual(chamadas_det[0]["device"], "cpu")
+        self.assertEqual(chamadas_cls[0]["device"], "cpu")
+        self.assertEqual(chamadas_ocr[0]["device"], "cpu")
+        self.assertFalse(chamadas_ocr[0]["end2end"])
+        self.assertEqual(chamadas_ocr[0]["iou"], 0.25)
+        self.assertEqual(resultado["placa"], "RIZ0D33")
+        self.assertEqual(resultado["runtime"], {"formato_modelo": "_ncnn_model", "device": "cpu"})
 
 
 if __name__ == "__main__":

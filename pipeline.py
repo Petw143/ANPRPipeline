@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 import logging
 from datetime import datetime
+from pathlib import Path
 from Functions.is_placa_dentro_do_carro import calcular_score_compatibilidade
 from Functions.crop_placa import crop_placa
 from Functions.ordenar_deteccoes_por_x import ordenar_caixas_ocr
@@ -19,6 +20,54 @@ from Functions.classificar_placa_por_cor import classificar_placa_por_cor
 
 # Configurar logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+
+FORMATOS_MODELO_MAPA = {
+    "pt": ".pt",
+    ".pt": ".pt",
+    "onnx": ".onnx",
+    ".onnx": ".onnx",
+    "engine": ".engine",
+    ".engine": ".engine",
+    "tensorrt": ".engine",
+    "ncnn": "_ncnn_model",
+    "_ncnn_model": "_ncnn_model",
+}
+
+
+def normalizar_formato_modelo(formato_modelo):
+    """
+    Normaliza o identificador de formato de modelo para o sufixo esperado pelo runtime
+    ('.pt', '.onnx', '.engine' ou '_ncnn_model'). Retorna None se não informado.
+    """
+    if formato_modelo is None:
+        return None
+    chave = str(formato_modelo).strip().lower()
+    if chave not in FORMATOS_MODELO_MAPA:
+        opcoes = ", ".join(sorted(FORMATOS_MODELO_MAPA))
+        raise ValueError(
+            f"Formato de modelo inválido '{formato_modelo}'. Opções válidas: {opcoes}."
+        )
+    return FORMATOS_MODELO_MAPA[chave]
+
+
+def resolver_caminho_modelo_formato(caminho_modelo, formato_modelo=None):
+    """
+    Converte o caminho de um modelo (ex.: '.../detection.pt') para o sufixo de
+    formato desejado, preservando o diretório pai.
+    """
+    if formato_modelo is None:
+        return str(caminho_modelo)
+
+    sufixo_alvo = normalizar_formato_modelo(formato_modelo)
+    caminho = Path(str(caminho_modelo))
+    nome = caminho.name
+
+    for sufixo_conhecido in ("_ncnn_model", ".pt", ".onnx", ".engine"):
+        if nome.lower().endswith(sufixo_conhecido):
+            stem_base = nome[: len(nome) - len(sufixo_conhecido)]
+            return str(caminho.parent / f"{stem_base}{sufixo_alvo}")
+
+    return str(caminho.parent / f"{caminho.stem}{sufixo_alvo}")
 
 
 class PlacaForaDoCarroException(Exception):
@@ -64,7 +113,7 @@ def _anotar_imagem_com_texto(imagem, linhas_texto):
     return img_out
 
 
-def detectar_e_validar_placa(imagem, modelo_deteccao, indice_saida=None, salvar_resultados=True):
+def detectar_e_validar_placa(imagem, modelo_deteccao, indice_saida=None, salvar_resultados=True, device=None):
     """
     Etapa 1: Detecta placa e carro, valida posição e retorna crop da placa
     
@@ -72,6 +121,7 @@ def detectar_e_validar_placa(imagem, modelo_deteccao, indice_saida=None, salvar_
         imagem: Imagem original (numpy array)
         modelo_deteccao: Modelo YOLO de detecção carregado
         indice_saida: Índice numérico usado para nomear a pasta de saída do YOLO
+        device: Dispositivo opcional de inferência (ex.: 'cpu', '0')
     Returns:
         tuple: (imagem_placa_cropada, placa_bbox, carro_bbox, confianca_placa)
         
@@ -82,19 +132,21 @@ def detectar_e_validar_placa(imagem, modelo_deteccao, indice_saida=None, salvar_
     
     # Inferência do modelo de detecção
     nome_saida_placa_carro = f"{indice_saida}_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}" if indice_saida is not None else f"predict_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
-    results = modelo_deteccao(
-        imagem,
-        verbose=False,
-        save_crop=salvar_resultados,
-        show_conf=True,
-        show_boxes=True,
-        show_labels=True,
-        save_txt=salvar_resultados,
-        save=salvar_resultados,
-        project="runs/detect/placa_carro",
-        name=nome_saida_placa_carro,
-        exist_ok=False,
-    )
+    kwargs_inferencia = {
+        "verbose": False,
+        "save_crop": salvar_resultados,
+        "show_conf": True,
+        "show_boxes": True,
+        "show_labels": True,
+        "save_txt": salvar_resultados,
+        "save": salvar_resultados,
+        "project": "runs/detect/placa_carro",
+        "name": nome_saida_placa_carro,
+        "exist_ok": False,
+    }
+    if device is not None:
+        kwargs_inferencia["device"] = device
+    results = modelo_deteccao(imagem, **kwargs_inferencia)
     # Extrair detecções
     deteccoes = results[0].boxes
 
@@ -157,20 +209,24 @@ def detectar_e_validar_placa(imagem, modelo_deteccao, indice_saida=None, salvar_
     return imagem_placa, placa_bbox, carro_bbox, confianca_placa
 
 
-def classificar_tipo_placa(imagem_placa, modelo_classificacao):
+def classificar_tipo_placa(imagem_placa, modelo_classificacao, device=None):
     """
     Etapa 2: Classifica a placa como 'mercosul' ou 'antigo'
     
     Args:
         imagem_placa: Imagem cropada da placa (numpy array)
         modelo_classificacao: Modelo YOLO de classificação carregado
+        device: Dispositivo opcional de inferência (ex.: 'cpu', '0')
         
     Returns:
         tuple: (tipo_placa, confianca_classificacao)
         tipo_placa será 'mercosul' ou 'antigo'
     """
     # Inferência do modelo de classificação
-    results = modelo_classificacao(imagem_placa, verbose=False)
+    kwargs_inferencia = {"verbose": False}
+    if device is not None:
+        kwargs_inferencia["device"] = device
+    results = modelo_classificacao(imagem_placa, **kwargs_inferencia)
     
     # Obter classe prevista
     top1_idx = results[0].probs.top1
@@ -180,7 +236,7 @@ def classificar_tipo_placa(imagem_placa, modelo_classificacao):
     return tipo_placa, confianca
 
 
-def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renavam, salvar_resultados=True):
+def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renavam, salvar_resultados=True, device=None):
     """
     Etapa 3: Detecta caracteres, ordena e valida com regex
     
@@ -189,6 +245,7 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
         tipo_placa: String 'mercosul' ou 'antigo'
         modelo_piv: Modelo YOLO para caracteres Mercosul (PIV)
         modelo_renavam: Modelo YOLO para caracteres Antigo (RENAVAM)
+        device: Dispositivo opcional de inferência (ex.: 'cpu', '0')
         
     Returns:
         tuple: (placa_final, valida, confianca_media_caracteres, placa_bruta)
@@ -203,20 +260,22 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
     
     # Inferência do modelo de detecção de caracteres
     nome_saida_caracteres = f"predict_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
-    results = modelo_caracteres(
-        imagem_placa, 
-        verbose=False,
-        show_conf=True,
-        show_boxes=True,
-        show_labels=True,
-        save=salvar_resultados,
-        end2end=False,
-        iou=0.25,
-        save_txt=salvar_resultados,
-        project="runs/detect/placa_caracteres",
-        name=nome_saida_caracteres,
-        exist_ok=False,
-    )
+    kwargs_ocr = {
+        "verbose": False,
+        "show_conf": True,
+        "show_boxes": True,
+        "show_labels": True,
+        "save": salvar_resultados,
+        "end2end": False,
+        "iou": 0.25,
+        "save_txt": salvar_resultados,
+        "project": "runs/detect/placa_caracteres",
+        "name": nome_saida_caracteres,
+        "exist_ok": False,
+    }
+    if device is not None:
+        kwargs_ocr["device"] = device
+    results = modelo_caracteres(imagem_placa, **kwargs_ocr)
     
     # Ordenar caracteres diretamente pelas caixas sem serializar JSON no hot path
     placa_bruta = ordenar_caixas_ocr(results[0].boxes, results[0].names)
@@ -265,7 +324,9 @@ def processar_placa(imagem_path,
                     indice_saida=None,
                     salvar_resultados_yolo=True,
                     retornar_entradas_benchmark=False,
-                    modo_embarcado=False):
+                    modo_embarcado=False,
+                    formato_modelo=None,
+                    device=None):
     """
     Função principal do pipeline que orquestra todas as etapas
     
@@ -290,6 +351,9 @@ def processar_placa(imagem_path,
         indice_saida: Índice numérico usado para nomear a pasta de saída do YOLO
         modo_embarcado: Se True, força desativação de todo I/O em disco
             (`salvar_resultados_yolo=False`, `salvar_crop=False`, `debug_preprocessamento=False`).
+        formato_modelo: Formato opcional para resolver a extensão/sufixo dos modelos
+            ('.pt', '.onnx', '.engine', '_ncnn_model' ou 'pt', 'onnx', 'engine', 'ncnn').
+        device: Dispositivo opcional de inferência repassado ao YOLO (ex.: 'cpu', '0').
     Returns:
         dict: Dicionário com todas as informações da placa processada
     """
@@ -297,6 +361,12 @@ def processar_placa(imagem_path,
         salvar_crop = False
         debug_preprocessamento = False
         salvar_resultados_yolo = False
+
+    if formato_modelo is not None:
+        modelo_deteccao_path = resolver_caminho_modelo_formato(modelo_deteccao_path, formato_modelo)
+        modelo_classificacao_path = resolver_caminho_modelo_formato(modelo_classificacao_path, formato_modelo)
+        modelo_piv_path = resolver_caminho_modelo_formato(modelo_piv_path, formato_modelo)
+        modelo_renavam_path = resolver_caminho_modelo_formato(modelo_renavam_path, formato_modelo)
 
     # Carregar imagem
     imagem = cv2.imread(imagem_path)
@@ -319,9 +389,14 @@ def processar_placa(imagem_path,
         modelo_classificacao = carregar_modelo_com_cache(modelo_classificacao_path, task='classify')
     
     # Etapa 1: Detectar e validar placa
+    kwargs_etapa1 = {
+        "indice_saida": indice_saida,
+        "salvar_resultados": salvar_resultados_yolo,
+    }
+    if device is not None:
+        kwargs_etapa1["device"] = device
     imagem_placa, placa_bbox, carro_bbox, conf_deteccao = detectar_e_validar_placa(
-        imagem, modelo_deteccao, indice_saida=indice_saida,
-        salvar_resultados=salvar_resultados_yolo
+        imagem, modelo_deteccao, **kwargs_etapa1
     )
     
     # Salvar crop original (antes do pré-processamento) se solicitado
@@ -374,16 +449,18 @@ def processar_placa(imagem_path,
             )
             if modelo_classificacao is None:
                 modelo_classificacao = carregar_modelo_com_cache(modelo_classificacao_path, task='classify')
+            kwargs_etapa2 = {"device": device} if device is not None else {}
             tipo_placa_modelo, conf_modelo = classificar_tipo_placa(
-                imagem_para_classificar, modelo_classificacao
+                imagem_para_classificar, modelo_classificacao, **kwargs_etapa2
             )
             tipo_placa = tipo_placa_modelo
             conf_classificacao = conf_modelo
             metodo_classificacao = "modelo (fallback)"
     else:
         # Classificação pelo modelo YOLO (comportamento original)
+        kwargs_etapa2 = {"device": device} if device is not None else {}
         tipo_placa_modelo, conf_modelo = classificar_tipo_placa(
-            imagem_para_classificar, modelo_classificacao
+            imagem_para_classificar, modelo_classificacao, **kwargs_etapa2
         )
         tipo_placa = tipo_placa_modelo
         conf_classificacao = conf_modelo
@@ -426,9 +503,11 @@ def processar_placa(imagem_path,
         modelo_piv = carregar_modelo_com_cache(modelo_piv_path, task='detect')
 
     # Detectar e ler caracteres (usando imagem pré-processada)
+    kwargs_etapa3 = {"salvar_resultados": salvar_resultados_yolo}
+    if device is not None:
+        kwargs_etapa3["device"] = device
     placa_final, valida, conf_caracteres, placa_bruta = detectar_e_ler_caracteres(
-        imagem_placa_processada, tipo_placa, modelo_piv, modelo_renavam,
-        salvar_resultados=salvar_resultados_yolo
+        imagem_placa_processada, tipo_placa, modelo_piv, modelo_renavam, **kwargs_etapa3
     )
     
     # Etapa 3.5: Validar com tolerância (APENAS para métricas, não altera resultado)
@@ -471,7 +550,19 @@ def processar_placa(imagem_path,
         "analise_ocr": {
             "foi_corrigida": foi_corrigida,
             "placa_sugerida": placa_sugerida if foi_corrigida else None
-        }
+        },
+        "runtime": {
+            "formato_modelo": (
+                normalizar_formato_modelo(formato_modelo)
+                or (
+                    "_ncnn_model"
+                    if str(modelo_deteccao_path).lower().endswith("_ncnn_model")
+                    else Path(str(modelo_deteccao_path)).suffix
+                )
+                or "custom"
+            ),
+            "device": device,
+        },
     }
 
     if retornar_entradas_benchmark:

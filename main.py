@@ -3,8 +3,11 @@ Script principal para testar o pipeline de detecção e leitura de placas
 Processa imagens do diretório Dataset/Test e compara os resultados com dataset_rotulos.json
 """
 
+import argparse
 import os
 import json
+import sys
+import time
 from pathlib import Path
 from pipeline import processar_placa, PlacaForaDoCarroException
 from Functions.validar_placa_mercosul import validar_placa, corrigir_placa
@@ -107,6 +110,9 @@ def processar_diretorio_teste(
     debug_preprocessamento=False,
     usar_classificacao_cor=False,
     gerar_arquivo_resultados=False,
+    formato_modelo=None,
+    device=None,
+    modo_embarcado=False,
 ):
     """
     Processa todas as imagens do diretório de teste e compara com os rótulos.
@@ -138,7 +144,14 @@ def processar_diretorio_teste(
     if limite:
         imagens = imagens[:limite]
 
-    print(f"Encontradas {len(imagens)} imagens para processar\n")
+    print(f"Encontradas {len(imagens)} imagens para processar")
+    if formato_modelo is not None or device is not None:
+        print(
+            f"Formato de modelos: {formato_modelo or 'padrão (.pt)'} | "
+            f"Device: {device or 'auto'} | "
+            f"Modo embarcado: {'Sim' if modo_embarcado else 'Não'}"
+        )
+    print()
     print("=" * 80)
 
     # Contadores
@@ -159,6 +172,7 @@ def processar_diretorio_teste(
     placas_nao_passariam_mesmo_com_regex = 0
 
     resultados = []
+    inicio_lote = time.perf_counter()
 
     for idx, imagem_nome in enumerate(imagens, 1):
         caminho_completo = os.path.join(diretorio_test, imagem_nome)
@@ -170,10 +184,13 @@ def processar_diretorio_teste(
         try:
             resultado = processar_placa(
                 caminho_completo,
-                salvar_crop=True,
+                salvar_crop=not modo_embarcado,
                 debug_preprocessamento=debug_preprocessamento,
                 usar_classificacao_cor=usar_classificacao_cor,
-                indice_saida=idx
+                indice_saida=idx,
+                modo_embarcado=modo_embarcado,
+                formato_modelo=formato_modelo,
+                device=device,
             )
 
             placa_predita = resultado['placa']
@@ -283,6 +300,9 @@ def processar_diretorio_teste(
                 'erro': str(e)
             })
 
+    tempo_total_s = time.perf_counter() - inicio_lote
+    latencia_media_ms = (tempo_total_s / total * 1000.0) if total > 0 else 0.0
+
     pct_sucessos = (sucessos / total * 100) if total > 0 else 0.0
     pct_falhas = (falhas / total * 100) if total > 0 else 0.0
     pct_acertos_ocr = (acertos_ocr / total * 100) if total > 0 else 0.0
@@ -296,6 +316,7 @@ def processar_diretorio_teste(
     print(f"Total de imagens: {total}")
     print(f"Sucessos na detecção carro-placa: {sucessos} ({pct_sucessos:.1f}%)")
     print(f"Falhas na detecção: {falhas} ({pct_falhas:.1f}%)")
+    print(f"Tempo total: {tempo_total_s:.2f} s ({latencia_media_ms:.1f} ms/img)")
     print("-" * 80)
     print(f"** Resultados da detecção.**")
     print(f"   - Acertos de OCR (Predito == Esperado): {acertos_ocr} ({pct_acertos_ocr:.1f}%)")
@@ -331,7 +352,15 @@ def salvar_resultados(resultados, arquivo_saida="resultados_pipeline_modelo.json
         print(f"\nErro ao salvar resultados: {e}")
 
 
-def processar_imagem_unica(caminho_imagem, caminho_rotulos="./Dataset/dataset_rotulos.json", debug_preprocessamento=False, usar_classificacao_cor=False):
+def processar_imagem_unica(
+    caminho_imagem,
+    caminho_rotulos="./Dataset/dataset_rotulos.json",
+    debug_preprocessamento=False,
+    usar_classificacao_cor=False,
+    formato_modelo=None,
+    device=None,
+    modo_embarcado=False,
+):
     """Processa uma única imagem e compara com o rótulo"""
     print(f"🔍 Processando imagem: {caminho_imagem}")
     print("=" * 80)
@@ -343,10 +372,13 @@ def processar_imagem_unica(caminho_imagem, caminho_rotulos="./Dataset/dataset_ro
     try:
         resultado = processar_placa(
             caminho_imagem,
-            salvar_crop=True,
+            salvar_crop=not modo_embarcado,
             debug_preprocessamento=debug_preprocessamento,
             usar_classificacao_cor=usar_classificacao_cor,
-            indice_saida=1
+            indice_saida=1,
+            modo_embarcado=modo_embarcado,
+            formato_modelo=formato_modelo,
+            device=device,
         )
 
         placa_predita = resultado['placa']
@@ -378,7 +410,71 @@ def processar_imagem_unica(caminho_imagem, caminho_rotulos="./Dataset/dataset_ro
         traceback.print_exc()
 
 
-if __name__ == "__main__":
+def criar_parser():
+    parser = argparse.ArgumentParser(
+        description="CLI de execução e avaliação em lote do ANPRPipeline."
+    )
+    parser.add_argument(
+        "--lote",
+        action="store_true",
+        help="Executa avaliação em lote no diretório de teste (sem menu interativo).",
+    )
+    parser.add_argument(
+        "--imagem",
+        default=None,
+        help="Caminho de uma imagem única para processar.",
+    )
+    parser.add_argument(
+        "--diretorio",
+        default="Dataset/Test",
+        help="Diretório das imagens de avaliação em lote (padrão: Dataset/Test).",
+    )
+    parser.add_argument(
+        "--rotulos",
+        default="./Dataset/dataset_rotulos.json",
+        help="Caminho para o JSON de rótulos (padrão: ./Dataset/dataset_rotulos.json).",
+    )
+    parser.add_argument(
+        "--limite",
+        type=int,
+        default=None,
+        help="Limita a quantidade de imagens processadas no lote.",
+    )
+    parser.add_argument(
+        "--formato",
+        choices=["pt", "onnx", "engine", "ncnn", ".pt", ".onnx", ".engine", "_ncnn_model"],
+        default=None,
+        help="Formato dos pesos utilizados pelo pipeline (padrão: .pt).",
+    )
+    parser.add_argument(
+        "--device",
+        default=None,
+        help="Dispositivo de inferência repassado ao YOLO (ex.: cpu, 0).",
+    )
+    parser.add_argument(
+        "--cor",
+        action="store_true",
+        help="Usa classificação por cor HSV com fallback YOLO em vez de YOLO direto.",
+    )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="Salva imagens de debug do pré-processamento em crops_debug/.",
+    )
+    parser.add_argument(
+        "--modo-embarcado",
+        action="store_true",
+        help="Desativa todo I/O de disco (crops, debug e saídas runs/ do YOLO).",
+    )
+    parser.add_argument(
+        "--salvar-json",
+        action="store_true",
+        help="Salva resultados_pipeline_modelo.json ao final do lote.",
+    )
+    return parser
+
+
+def _executar_menu_interativo():
     print("PIPELINE DE DETECÇÃO E LEITURA DE PLACAS VEICULARES")
     print("=" * 80)
     print()
@@ -389,6 +485,11 @@ if __name__ == "__main__":
     print()
     metodo = input("Escolha o método (A ou B) [A]: ").strip().upper()
     usar_cor = metodo == "B"
+
+    formato_input = input("Formato dos modelos (pt, onnx, engine, ncnn) [pt]: ").strip()
+    formato_modelo = formato_input or None
+    device_input = input("Dispositivo YOLO (ex.: cpu, 0) [auto]: ").strip()
+    device = device_input or None
 
     print()
     print("Escolha uma opção:")
@@ -402,16 +503,30 @@ if __name__ == "__main__":
 
     if opcao == "1":
         print("\nProcessando todas as imagens...\n")
-        processar_diretorio_teste(usar_classificacao_cor=usar_cor)
+        processar_diretorio_teste(
+            usar_classificacao_cor=usar_cor,
+            formato_modelo=formato_modelo,
+            device=device,
+        )
 
     elif opcao == "2":
         print("\nProcessando primeiras 10 imagens...\n")
-        processar_diretorio_teste(limite=10, usar_classificacao_cor=usar_cor)
+        processar_diretorio_teste(
+            limite=10,
+            usar_classificacao_cor=usar_cor,
+            formato_modelo=formato_modelo,
+            device=device,
+        )
 
     elif opcao == "3":
         caminho = input("\nDigite o caminho completo da imagem: ").strip()
         if os.path.exists(caminho):
-            processar_imagem_unica(caminho, usar_classificacao_cor=usar_cor)
+            processar_imagem_unica(
+                caminho,
+                usar_classificacao_cor=usar_cor,
+                formato_modelo=formato_modelo,
+                device=device,
+            )
         else:
             print(f"Erro: Arquivo '{caminho}' não encontrado!")
 
@@ -419,8 +534,55 @@ if __name__ == "__main__":
         print("\nMODO DEBUG ATIVADO - Salvando imagens pré-processadas\n")
         limite_str = input("Quantas imagens processar? (vazio = todas): ").strip()
         limite = int(limite_str) if limite_str else None
-        processar_diretorio_teste(limite=limite, debug_preprocessamento=True, usar_classificacao_cor=usar_cor)
+        processar_diretorio_teste(
+            limite=limite,
+            debug_preprocessamento=True,
+            usar_classificacao_cor=usar_cor,
+            formato_modelo=formato_modelo,
+            device=device,
+        )
         print("\nImagens pré-processadas salvas em: crops_debug/")
 
     else:
         print("Opção inválida!")
+
+
+def main(argv=None):
+    if argv is None and len(sys.argv) <= 1:
+        _executar_menu_interativo()
+        return 0
+
+    parser = criar_parser()
+    args = parser.parse_args(argv)
+
+    if args.imagem is not None:
+        if not os.path.exists(args.imagem):
+            print(f"Erro: Arquivo '{args.imagem}' não encontrado!", file=sys.stderr)
+            return 1
+        processar_imagem_unica(
+            args.imagem,
+            caminho_rotulos=args.rotulos,
+            debug_preprocessamento=args.debug,
+            usar_classificacao_cor=args.cor,
+            formato_modelo=args.formato,
+            device=args.device,
+            modo_embarcado=args.modo_embarcado,
+        )
+        return 0
+
+    processar_diretorio_teste(
+        diretorio_test=args.diretorio,
+        caminho_rotulos=args.rotulos,
+        limite=args.limite,
+        debug_preprocessamento=args.debug,
+        usar_classificacao_cor=args.cor,
+        gerar_arquivo_resultados=args.salvar_json,
+        formato_modelo=args.formato,
+        device=args.device,
+        modo_embarcado=args.modo_embarcado,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
