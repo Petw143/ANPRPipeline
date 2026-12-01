@@ -1,0 +1,185 @@
+"""Testes unitários para módulos puros de Functions/ (sem depender de Models/)."""
+
+import json
+import sys
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from Functions.classificar_placa_por_cor import (
+    calcular_percentual_azul,
+    classificar_placa_por_cor,
+)
+from Functions.crop_placa import crop_placa
+from Functions.extrair_rotulos import _normalizar_modelo
+from Functions.is_placa_dentro_do_carro import (
+    calcular_score_compatibilidade,
+    is_placa_dentro_do_carro,
+)
+from Functions.ordenar_deteccoes_por_x import ordenar_deteccoes_por_x
+from Functions.validar_placa_mercosul import (
+    corrigir_placa,
+    normalizar_padrao_placa,
+    validar_placa,
+)
+from Functions.validar_placa_tolerancia import (
+    analisar_erro_ocr,
+    validar_com_tolerancia,
+)
+
+
+def _det(nome, x1, y1, x2, y2):
+    return {"name": nome, "box": {"x1": x1, "y1": y1, "x2": x2, "y2": y2}}
+
+
+class ValidarPlacaTests(unittest.TestCase):
+    def test_normalizar_padrao_placa(self):
+        self.assertEqual(normalizar_padrao_placa("antigo"), "antigo")
+        self.assertEqual(normalizar_padrao_placa("RENAVAM"), "antigo")
+        self.assertEqual(normalizar_padrao_placa("mercosul"), "mercosul")
+        self.assertEqual(normalizar_padrao_placa("PIV"), "mercosul")
+        self.assertEqual(normalizar_padrao_placa("ambos"), "ambos")
+        self.assertEqual(normalizar_padrao_placa(None), "")
+
+    def test_validar_placa_mercosul_antigo_e_ambos(self):
+        self.assertEqual(validar_placa("abc1d23", "mercosul"), "ABC1D23")
+        self.assertFalse(validar_placa("ABC1234", "mercosul"))
+        self.assertEqual(validar_placa("abc1234", "antigo"), "ABC1234")
+        self.assertEqual(validar_placa("abc1234", "renavam"), "ABC1234")
+        self.assertEqual(validar_placa("abc1d23", "ambos"), "ABC1D23")
+        self.assertEqual(validar_placa("abc1234", "ambos"), "ABC1234")
+        self.assertFalse(validar_placa("AB12", "ambos"))
+        self.assertFalse(validar_placa("ABC1234", "invalido"))
+
+    def test_corrigir_placa_confusoes_e_tamanhos(self):
+        self.assertEqual(corrigir_placa("0X18882", "antigo"), "OXI8882")
+        self.assertEqual(corrigir_placa("0X18882", "renavam"), "OXI8882")
+        self.assertEqual(corrigir_placa("4B05678", "antigo"), "ABO5678")
+        self.assertEqual(corrigir_placa("ab5123o", "mercosul"), "ABS1Z30")
+        self.assertEqual(corrigir_placa("PHW7G07", "mercosul"), "PHW7G07")
+        self.assertEqual(corrigir_placa("0X18882", "ambos"), "OXI8B82")
+        self.assertEqual(corrigir_placa("0X18982", "ambos"), "OXI8982")
+        self.assertFalse(corrigir_placa("ABC123", "mercosul"))
+        self.assertFalse(corrigir_placa("1234567", "invalido"))
+
+
+class ValidarToleranciaTests(unittest.TestCase):
+    def test_validar_com_tolerancia(self):
+        self.assertEqual(
+            validar_com_tolerancia("ABC1234", padrao="renavam"),
+            ("ABC1234", False, None),
+        )
+        self.assertEqual(
+            validar_com_tolerancia("ABC1O34", padrao="renavam"),
+            ("ABC1O34", True, "ABC1034"),
+        )
+        self.assertEqual(
+            validar_com_tolerancia("ZZZ", padrao="mercosul"),
+            ("ZZZ", False, None),
+        )
+
+    def test_analisar_erro_ocr(self):
+        res_ok = analisar_erro_ocr("ABC1O34", "ABC1034")
+        self.assertEqual(res_ok["total_erros"], 1)
+        self.assertEqual(res_ok["erros"][0]["tipo"], "confusao_similar")
+
+        res_tam = analisar_erro_ocr("ABC12", "ABC1234")
+        self.assertEqual(res_tam["erros"][0]["tipo"], "tamanho_diferente")
+
+
+class OrdenarDeteccoesTests(unittest.TestCase):
+    def test_ordenar_uma_linha(self):
+        deteccoes = [
+            _det("3", 70, 10, 80, 40),
+            _det("A", 10, 10, 20, 40),
+            _det("2", 60, 10, 68, 40),
+            _det("B", 22, 10, 32, 40),
+            _det("C", 34, 10, 44, 40),
+            _det("D", 50, 10, 58, 40),
+            _det("1", 45, 10, 49, 40),
+        ]
+        self.assertEqual(ordenar_deteccoes_por_x(json.dumps(deteccoes)), "ABC1D23")
+
+    def test_ordenar_duas_linhas_moto(self):
+        deteccoes = [
+            _det("4", 60, 60, 75, 95),
+            _det("B", 30, 10, 45, 45),
+            _det("1", 10, 60, 25, 95),
+            _det("C", 50, 10, 65, 45),
+            _det("3", 42, 60, 58, 95),
+            _det("A", 10, 10, 25, 45),
+            _det("2", 26, 60, 40, 95),
+        ]
+        self.assertEqual(ordenar_deteccoes_por_x(json.dumps(deteccoes)), "ABC1234")
+
+    def test_ordenar_casos_borda(self):
+        self.assertEqual(ordenar_deteccoes_por_x("[]"), "")
+        self.assertEqual(ordenar_deteccoes_por_x("{json_invalido"), "")
+        self.assertEqual(ordenar_deteccoes_por_x(json.dumps([_det("X", 0, 0, 10, 20)])), "X")
+
+
+class ValidacaoEspacialECropTests(unittest.TestCase):
+    def test_is_placa_dentro_do_carro(self):
+        carro = [100, 100, 500, 400]
+        placa_interna = [250, 300, 350, 340]
+        placa_externa = [600, 100, 700, 140]
+        placa_borda = [485, 300, 515, 340]
+
+        self.assertTrue(is_placa_dentro_do_carro(carro, placa_interna))
+        self.assertFalse(is_placa_dentro_do_carro(carro, placa_externa))
+        self.assertGreater(
+            calcular_score_compatibilidade(carro, placa_borda, tolerancia_percentual=0.05),
+            0.35,
+        )
+        self.assertEqual(calcular_score_compatibilidade(carro, [10, 10, 10, 20]), 0.0)
+
+    def test_crop_placa_valido_e_invalido(self):
+        img = np.zeros((100, 200, 3), dtype=np.uint8)
+        crop = crop_placa(img, [20, 10, 120, 60])
+        self.assertIsNotNone(crop)
+        self.assertEqual(crop.shape, (50, 100, 3))
+
+        gray = np.zeros((100, 200), dtype=np.uint8)
+        crop_gray = crop_placa(gray, [0, 0, 50, 25])
+        self.assertEqual(crop_gray.shape, (25, 50))
+
+        self.assertIsNone(crop_placa(img, [-1, 10, 50, 40]))
+        self.assertIsNone(crop_placa(img, [10, 10, 250, 40]))
+        self.assertIsNone(crop_placa(img, [50, 10, 20, 40]))
+        self.assertIsNone(crop_placa(np.zeros((10,), dtype=np.uint8), [0, 0, 5, 1]))
+
+
+class ClassificacaoCorERotulosTests(unittest.TestCase):
+    def test_classificar_placa_por_cor_mercosul_e_antigo(self):
+        img_mercosul = np.full((100, 300, 3), 240, dtype=np.uint8)
+        img_mercosul[0:25, :] = (161, 55, 14)  # Azul Mercosul em BGR
+        tipo, conf, pct = classificar_placa_por_cor(img_mercosul)
+        self.assertEqual(tipo, "mercosul")
+        self.assertGreaterEqual(conf, 0.8)
+        self.assertGreaterEqual(pct, 8.0)
+
+        img_antigo = np.full((100, 300, 3), 200, dtype=np.uint8)
+        tipo_a, conf_a, pct_a = classificar_placa_por_cor(img_antigo)
+        self.assertEqual(tipo_a, "antigo")
+        self.assertGreaterEqual(conf_a, 0.7)
+        self.assertEqual(pct_a, 0.0)
+
+        self.assertEqual(classificar_placa_por_cor(np.array([])), ("antigo", 0.0, 0.0))
+        with self.assertRaises(ValueError):
+            calcular_percentual_azul(img_antigo, regiao="invalida")
+
+    def test_normalizar_modelo_extrair_rotulos(self):
+        self.assertEqual(_normalizar_modelo("renavam"), "antigo")
+        self.assertEqual(_normalizar_modelo("antigo"), "antigo")
+        self.assertEqual(_normalizar_modelo("piv"), "mercosul")
+        self.assertEqual(_normalizar_modelo(["mercosul", "renavam"]), ["mercosul", "antigo"])
+        self.assertIsNone(_normalizar_modelo(None))
+
+
+if __name__ == "__main__":
+    unittest.main()
