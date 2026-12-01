@@ -93,3 +93,7 @@ Benchmark/benchmark_test_results/
 MELHORIAS.md
 TODO.md
 GUIA_ESTUDOS_EMBARCADOS.md
+
+# Datasets baixados para calibração PTQ (Roboflow)
+Dataset/Quantizacao/
+Dataset/Quantização/
