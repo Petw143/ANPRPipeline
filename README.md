@@ -74,6 +74,8 @@ Pipeline-Deteccao/
 │   └── Test/               # Imagens de avaliação
 ├── Functions/              # Processamento, validação e utilitários
 ├── Models/                 # Pesos YOLO organizados por versão e tamanho
+├── scripts/
+│   └── exportar_modelos.py # Exportação reproduzível para ONNX, NCNN e TensorRT
 ├── Benchmark/
 │   ├── core.py             # API pública neutra de medição
 │   ├── benchmark.py        # CLI neutro para modelos configuráveis
@@ -171,6 +173,26 @@ A avaliação usa os rótulos em `Dataset/dataset_rotulos.json` para comparar:
 - erros gerais de detecção.
 
 A exportação em `resultados_pipeline_modelo.json` é opcional e não ocorre automaticamente durante a execução normal.
+
+## Exportação de modelos (ONNX, NCNN e TensorRT)
+
+Use [scripts/exportar_modelos.py](scripts/exportar_modelos.py) para exportar as 4 famílias do pipeline (`detection`, `classification`, `mercosur`, `renavam`) a partir de `Models/V26/`:
+
+```bash
+# Simular argumentos e validar compatibilidade end2end sem gerar artefatos
+python scripts/exportar_modelos.py --formatos onnx ncnn engine --dry-run
+
+# Exportar preset padrão M-N-M-M para ONNX (shape estático + simplify=True)
+python scripts/exportar_modelos.py --formatos onnx
+
+# Exportar para Raspberry Pi 5 (NCNN ARM NEON)
+python scripts/exportar_modelos.py --formatos ncnn
+
+# Exportar para NVIDIA Jetson Orin Nano (TensorRT FP16 — executar na própria Jetson)
+python scripts/exportar_modelos.py --formatos engine --device 0
+```
+
+> **Compatibilidade do OCR YOLO26:** os modelos `mercosur` e `renavam` são exportados por padrão com `end2end=False` e `nms=False`, preservando a semântica `end2end=False, iou=0.25` usada em `detectar_e_ler_caracteres()` no [pipeline.py](pipeline.py). Cada execução também gera um JSON com formato, tamanho em MiB, `imgsz`, precisão e diagnóstico `end2end`.
 
 ## Artefatos locais
 
