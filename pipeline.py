@@ -191,7 +191,7 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
         modelo_renavam: Modelo YOLO para caracteres Antigo (RENAVAM)
         
     Returns:
-        tuple: (placa_string, valida, confianca_media_caracteres)
+        tuple: (placa_final, valida, confianca_media_caracteres, placa_bruta)
     """
     # Selecionar modelo baseado no tipo de placa
     if tipo_placa == "antigo":
@@ -222,10 +222,12 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
     json_deteccoes = results[0].to_json()
     
     # Ordenar caracteres por coordenada X
-    placa_string = ordenar_deteccoes_por_x(json_deteccoes)
+    placa_bruta = ordenar_deteccoes_por_x(json_deteccoes)
     
-    # Validar com regex
-    valida = corrigir_placa(placa_string, padrao=padrao_validacao)
+    # Validar e corrigir com regex
+    placa_corrigida = corrigir_placa(placa_bruta, padrao=padrao_validacao)
+    valida = isinstance(placa_corrigida, str)
+    placa_final = placa_corrigida if valida else placa_bruta
     
     # Calcular confiança média dos caracteres
     if len(results[0].boxes) > 0:
@@ -236,7 +238,7 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
     
     print('-------------------------------------------------------' + json_deteccoes + '-------------------------------------------------------')
 
-    return placa_string, valida, confianca_media
+    return placa_final, valida, confianca_media, placa_bruta
 
 
 def processar_placa(imagem_path, 
@@ -412,14 +414,14 @@ def processar_placa(imagem_path,
         logging.info(f"Debug pré-processado salvo: {caminho_debug}")
     
     # Etapa 3: Detectar e ler caracteres (usando imagem pré-processada)
-    placa_string, valida, conf_caracteres = detectar_e_ler_caracteres(
+    placa_final, valida, conf_caracteres, placa_bruta = detectar_e_ler_caracteres(
         imagem_placa_processada, tipo_placa, modelo_piv, modelo_renavam,
         salvar_resultados=salvar_resultados_yolo
     )
     
     # Etapa 3.5: Validar com tolerância (APENAS para métricas, não altera resultado)
     placa_original, foi_corrigida, placa_sugerida = validar_com_tolerancia(
-        placa_string, padrao=tipo_placa
+        placa_bruta, padrao=tipo_placa
     )
     # Nota: Mesmo se foi_corrigida=True, NÃO aceitamos a placa_sugerida em produção!
     # Isso é apenas para logging e análise de erros do modelo
@@ -435,7 +437,8 @@ def processar_placa(imagem_path,
     
     # Montar resultado completo
     resultado = {
-        "placa": placa_string,
+        "placa": placa_final,
+        "placa_bruta": placa_bruta,
         "tipo": tipo_placa,
         "valida": valida,
         "confianca": {
@@ -448,7 +451,7 @@ def processar_placa(imagem_path,
             "placa_bbox": placa_bbox.tolist(),
             "carro_bbox": carro_bbox.tolist()
         },
-        "caracteres_detectados": len(placa_string),
+        "caracteres_detectados": len(placa_bruta),
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "crop_salvo": caminho_crop_original if salvar_crop else None,
         "debug_preprocessado": caminho_debug if debug_preprocessamento else None,

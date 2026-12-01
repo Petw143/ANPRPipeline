@@ -145,6 +145,7 @@ def processar_diretorio_teste(
             )
 
             placa_predita = resultado['placa']
+            placa_bruta = resultado.get('placa_bruta', placa_predita)
             correto = comparar_placa_com_rotulo(placa_predita, rotulo_esperado)
 
             modelo_esperado = _extrair_modelo_do_rotulo(rotulo_esperado)
@@ -158,8 +159,8 @@ def processar_diretorio_teste(
                     classificacoes_modelo_erradas += 1
 
             padrao = "mercosul" if modelo_detectado == "mercosul" else "antigo" if modelo_detectado in {"renavam", "antigo"} else "mercosul"
-            validacao_bruta = validar_placa(placa_predita, padrao=padrao)
-            placa_corrigida = corrigir_placa(placa_predita, padrao=padrao)
+            validacao_bruta = validar_placa(placa_bruta, padrao=padrao)
+            placa_corrigida = corrigir_placa(placa_bruta, padrao=padrao)
             passou_somente_por_regex = bool(resultado.get('valida')) and validacao_bruta is False and placa_corrigida is not False
             if passou_somente_por_regex:
                 placas_so_apos_regex += 1
@@ -189,6 +190,7 @@ def processar_diretorio_teste(
             print(f"   - Confiança de classificação: {resultado['confianca']['classificacao']:.2%}")
 
             print("\n** Resultados da leitura de caracteres.")
+            print(f"   - Placa bruta (OCR): {placa_bruta}")
             print(f"   - Placa lida: {placa_predita}")
             print(f"   - Confiança de caracteres: {resultado['confianca']['caracteres_media']:.2%}")
 
@@ -312,6 +314,7 @@ def processar_imagem_unica(caminho_imagem, caminho_rotulos="./Dataset/dataset_ro
         )
 
         placa_predita = resultado['placa']
+        placa_bruta = resultado.get('placa_bruta', placa_predita)
         correto = comparar_placa_com_rotulo(placa_predita, rotulo_esperado)
 
         resultado['rotulo_esperado'] = rotulo_esperado
@@ -319,6 +322,8 @@ def processar_imagem_unica(caminho_imagem, caminho_rotulos="./Dataset/dataset_ro
 
         print("\nPROCESSAMENTO CONCLUÍDO!")
         print("=" * 80)
+        if placa_bruta != placa_predita:
+            print(f"Placa Bruta OCR:  {placa_bruta}")
         print(f"Placa Predita:    {placa_predita}")
         print(f"Rótulo Esperado:  {rotulo_esperado}")
         print(f"Resultado:        {'CORRETO ✓' if correto else 'INCORRETO ✗'}")
