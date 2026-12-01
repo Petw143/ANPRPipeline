@@ -83,3 +83,13 @@ Thumbs.db
 
 # Benchmark
 Benchmark/benchmark_test_results/
+
+# Variáveis de ambiente locais
+.env
+.env.*
+!.env.example
+
+# Documentos temporários de trabalho e estudo
+MELHORIAS.md
+TODO.md
+GUIA_ESTUDOS_EMBARCADOS.md
