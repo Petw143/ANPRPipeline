@@ -34,8 +34,8 @@ _UPPER_BLUE = np.array([125, 255, 255])
 # Com a faixa HSV precisa, os percentuais de azul são:
 #   - Mercosul: mediana ~1.6%, média ~25%  (varia muito com qualidade do crop)
 #   - Antigo: máximo 0.53% (validado: 0 FP com limiar >= 1%)
-_LIMIAR_MERCOSUL_CONFIANTE = 8.0   # >= 5% azul na faixa → Mercosul com alta confiança
-_LIMIAR_MERCOSUL_PROVAVEL = 3.0    # >= 1% azul na faixa → Mercosul provável (0 FP no dataset)
+_LIMIAR_MERCOSUL_CONFIANTE = 8.0   # >= 8% azul na faixa → Mercosul com alta confiança
+_LIMIAR_MERCOSUL_PROVAVEL = 3.0    # >= 3% azul na faixa → Mercosul provável (0 FP no dataset)
 _LIMIAR_ANTIGO_CONFIANTE = 0.5     # < 0.5% azul na faixa → provavelmente Antigo
 
 # Proporção da altura do crop considerada como "faixa superior"

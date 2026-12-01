@@ -118,12 +118,6 @@ def main() -> None:
             parser.error("Informe --model ou --adapter")
 
         import cv2
-        from core import medir
-
-        imagens = [caminho.resolve() for caminho in args.images]
-        for caminho in imagens:
-            if not caminho.is_file():
-                parser.error(f"Imagem não encontrada: {caminho}")
 
         entradas = []
         for caminho in imagens:

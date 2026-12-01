@@ -46,7 +46,6 @@ import gc
 import json
 import random
 import statistics
-import time
 import sys
 from pathlib import Path
 

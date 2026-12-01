@@ -91,11 +91,5 @@ def is_placa_dentro_do_carro(carro_bbox, placa_bbox, tolerancia_percentual=0.0, 
             Ex.: 0.05 expande a largura e altura em 5% para cada lado.
     """
 
-    # Desempacota as coordenadas do carro
-    x1_carro, y1_carro, x2_carro, y2_carro = carro_bbox
-
-    # Desempacota as coordenadas da placa
-    x1_placa, y1_placa, x2_placa, y2_placa = placa_bbox
-
     score = calcular_score_compatibilidade(carro_bbox, placa_bbox, tolerancia_percentual=tolerancia_percentual)
     return score >= limiar_score

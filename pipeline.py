@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 import logging
 from datetime import datetime
-from Functions.is_placa_dentro_do_carro import calcular_score_compatibilidade, is_placa_dentro_do_carro
+from Functions.is_placa_dentro_do_carro import calcular_score_compatibilidade
 from Functions.crop_placa import crop_placa
 from Functions.ordenar_deteccoes_por_x import ordenar_deteccoes_por_x
 from Functions.validar_placa_mercosul import corrigir_placa
@@ -236,13 +236,13 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
     else:
         confianca_media = 0.0
     
-    print('-------------------------------------------------------' + json_deteccoes + '-------------------------------------------------------')
+    logging.debug("Detecções OCR: %s", json_deteccoes)
 
     return placa_final, valida, confianca_media, placa_bruta
 
 
 def processar_placa(imagem_path, 
-                    # Caminhos para os modelos ExtraLarge da YOLO26
+                    # Caminhos padrão dos modelos YOLO26 (configuração M-N-M-M)
                     modelo_deteccao_path="Models/V26/V26Medium/detection.pt",
                     modelo_classificacao_path="Models/V26/V26Nano/classification.pt",
                     modelo_piv_path="Models/V26/V26Medium/mercosur.pt",
