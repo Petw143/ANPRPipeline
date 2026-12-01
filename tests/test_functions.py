@@ -4,7 +4,9 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+import cv2
 import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -20,6 +22,10 @@ from Functions.extrair_rotulos import _normalizar_modelo
 from Functions.is_placa_dentro_do_carro import (
     calcular_score_compatibilidade,
     is_placa_dentro_do_carro,
+)
+from Functions.melhorar_qualidade_placa import (
+    aplicar_melhorias_condicionais,
+    upscale_e_melhorar_contraste,
 )
 from Functions.ordenar_deteccoes_por_x import ordenar_deteccoes_por_x
 from Functions.validar_placa_mercosul import (
@@ -179,6 +185,30 @@ class ClassificacaoCorERotulosTests(unittest.TestCase):
         self.assertEqual(_normalizar_modelo("piv"), "mercosul")
         self.assertEqual(_normalizar_modelo(["mercosul", "renavam"]), ["mercosul", "antigo"])
         self.assertIsNone(_normalizar_modelo(None))
+
+
+class MelhorarQualidadeTests(unittest.TestCase):
+    def test_upscale_crop_150x50_controlado_e_bilateral_ativo(self):
+        crop = np.full((50, 150, 3), 120, dtype=np.uint8)
+        with patch("Functions.melhorar_qualidade_placa.cv2.bilateralFilter", wraps=cv2.bilateralFilter) as spy_bf:
+            saida = upscale_e_melhorar_contraste(crop)
+        self.assertEqual(saida.shape, (107, 320, 3))
+        self.assertLess(saida.shape[1], 800)
+        spy_bf.assert_called_once()
+
+    def test_upscale_respeita_largura_maxima(self):
+        crop_fino = np.full((20, 200, 3), 120, dtype=np.uint8)
+        saida = upscale_e_melhorar_contraste(crop_fino)
+        self.assertEqual(saida.shape, (64, 640, 3))
+
+    def test_aplicar_melhorias_condicionais(self):
+        crop_grande = np.full((80, 250, 3), 120, dtype=np.uint8)
+        self.assertIs(aplicar_melhorias_condicionais(crop_grande, 0.90), crop_grande)
+
+        crop_pequeno = np.full((50, 150, 3), 120, dtype=np.uint8)
+        melhorada = aplicar_melhorias_condicionais(crop_pequeno, 0.95)
+        self.assertEqual(melhorada.shape, (107, 320, 3))
+        self.assertLess(melhorada.shape[1], 800)
 
 
 if __name__ == "__main__":

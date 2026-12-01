@@ -31,13 +31,13 @@ def aplicar_melhorias_condicionais(imagem_placa, confianca_deteccao):
     # CONDIÇÃO 1: Placa muito pequena (sempre melhorar)
     if largura < 200 or altura < 60:
         logging.info(f"Placa pequena detectada ({largura}x{altura}px) - Aplicando upscale")
-        imagem_placa = upscale_e_melhorar_contraste(imagem_placa, tamanho_minimo=(640, 640))
+        imagem_placa = upscale_e_melhorar_contraste(imagem_placa, tamanho_minimo=(320, 100))
         aplicou_melhoria = True
     
     # CONDIÇÃO 2: Confiança baixa na detecção (pode estar torta/mal iluminada)
     elif confianca_deteccao < 0.75:
         logging.info(f"Baixa confiança na detecção ({confianca_deteccao:.2f}) - Melhorando qualidade")
-        imagem_placa = upscale_e_melhorar_contraste(imagem_placa, tamanho_minimo=(640, 640))
+        imagem_placa = upscale_e_melhorar_contraste(imagem_placa, tamanho_minimo=(320, 100))
         aplicou_melhoria = True
     
     if not aplicou_melhoria:
@@ -47,13 +47,14 @@ def aplicar_melhorias_condicionais(imagem_placa, confianca_deteccao):
 
 
 def upscale_e_melhorar_contraste(imagem_placa, 
-                                  tamanho_minimo=(640, 640), 
+                                  tamanho_minimo=(320, 100), 
+                                  largura_maxima=640,
                                   aplicar_grayscale=False,
                                   aplicar_binarizacao=False,
                                   debug=False):
     """
     Aumenta tamanho e melhora qualidade de placas pequenas para OCR:
-    - Faz upscaling se a imagem for muito pequena (mín: 320x100 - otimizado para YOLO 640x640)
+    - Faz upscaling se a imagem for muito pequena (mín: 320x100, respeitando largura_maxima)
     - Aplica sharpening para realçar bordas
     - Melhora contraste
     - OPCIONAL: Escala de cinza e binarização (use com cautela!)
@@ -61,6 +62,8 @@ def upscale_e_melhorar_contraste(imagem_placa,
     Args:
         imagem_placa (np.array): Imagem cropada da placa
         tamanho_minimo (tuple): (largura_min, altura_min) em pixels (padrão: 320x100)
+        largura_maxima (int | None): Teto de largura após upscale para evitar crops excessivos
+            (padrão: 640, mantendo filtro bilateral ativo < 800 px)
         aplicar_grayscale (bool): Converte para escala de cinza (⚠️ só use se modelo foi treinado assim)
         aplicar_binarizacao (bool): Aplica threshold binário (⚠️ pode perder informação)
         debug (bool): Se True, mostra informações de debug
@@ -69,9 +72,8 @@ def upscale_e_melhorar_contraste(imagem_placa,
         np.array: Imagem com tamanho e qualidade otimizados
         
     Nota:
-                - Tamanho padrão 640x640 foi escolhido para reduzir borrões quando o crop
-                    original é muito pequeno; isso melhora resultados em camadas convolucionais
-                    profundas ao custo de imagens maiores.
+        - Proporção 320x100 com teto largura_maxima=640 evita superdimensionamento
+          (ex.: 1920x640), reduzindo custo de CPU e preservando o filtro bilateral.
         - Grayscale/Binarização: Use APENAS se o modelo foi treinado com essas transformações!
     """
     
@@ -90,10 +92,13 @@ def upscale_e_melhorar_contraste(imagem_placa,
         escala_largura = largura_min / largura if largura < largura_min else 1.0
         escala_altura = altura_min / altura if altura < altura_min else 1.0
         escala = max(escala_largura, escala_altura)
-        
+
+        if largura_maxima and (largura * escala) > largura_maxima:
+            escala = min(escala, largura_maxima / largura)
+
         # Calcular novas dimensões mantendo proporção
-        nova_largura = int(largura * escala)
-        nova_altura = int(altura * escala)
+        nova_largura = max(1, int(round(largura * escala)))
+        nova_altura = max(1, int(round(altura * escala)))
         
         # INTER_CUBIC: Bom balanço entre qualidade e velocidade
         # INTER_LANCZOS4: Melhor qualidade, um pouco mais lento (ainda ok para embarcado)
