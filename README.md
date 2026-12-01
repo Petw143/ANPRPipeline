@@ -190,9 +190,15 @@ python scripts/exportar_modelos.py --formatos ncnn
 
 # Exportar para NVIDIA Jetson Orin Nano (TensorRT FP16 — executar na própria Jetson)
 python scripts/exportar_modelos.py --formatos engine --device 0
+
+# Exportar com quantização INT8 PTQ (usando os conjuntos gerados em Dataset/Quantizacao/calibracao)
+python scripts/exportar_modelos.py --formatos onnx --int8 --calibracao-dir Dataset/Quantizacao/calibracao --padronizar-nomes
+
+# Precisão mista por família (ex.: detecção em INT8 + classificação/OCR em FP16 no TensorRT da Jetson)
+python scripts/exportar_modelos.py --formatos engine --calibracao-dir Dataset/Quantizacao/calibracao --precisao-por-familia detection=int8 classification=fp16 mercosur=fp16 renavam=fp16 --device 0
 ```
 
-> **Compatibilidade do OCR YOLO26:** os modelos `mercosur` e `renavam` são exportados por padrão com `end2end=False` e `nms=False`, preservando a semântica `end2end=False, iou=0.25` usada em `detectar_e_ler_caracteres()` no [pipeline.py](pipeline.py). Cada execução também gera um JSON com formato, tamanho em MiB, `imgsz`, precisão e diagnóstico `end2end`.
+> **Compatibilidade do OCR YOLO26 e TensorRT:** os modelos `mercosur` e `renavam` são exportados por padrão com `end2end=False` e `nms=False`, preservando a semântica `end2end=False, iou=0.25` usada em `detectar_e_ler_caracteres()` no [pipeline.py](pipeline.py). A exportação `.engine` (FP16/INT8) exige GPU NVIDIA/CUDA local e deve ser executada diretamente na Jetson Orin Nano. Cada execução também gera um JSON com formato, tamanho em MiB, `imgsz`, precisão, inspeção ONNX e diagnóstico `end2end`.
 
 ## Artefatos locais
 

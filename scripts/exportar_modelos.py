@@ -61,6 +61,18 @@ IMGSZ_PADRAO = {
 }
 
 IOU_OCR_REFERENCIA = 0.25
+PRECISOES_VALIDAS = ("fp32", "fp16", "int8")
+OPS_QUANTIZACAO_ONNX = frozenset(
+    {
+        "QuantizeLinear",
+        "DequantizeLinear",
+        "QLinearConv",
+        "QLinearMatMul",
+        "ConvInteger",
+        "MatMulInteger",
+        "DynamicQuantizeLinear",
+    }
+)
 
 
 def _validar_familia(familia: str) -> str:
@@ -345,11 +357,12 @@ def construir_registro_metadados(
     compatibilidade_end2end: dict[str, Any],
     status: str,
     end2end_checkpoint: bool | None = None,
+    inspecao_quantizacao: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
     Constrói o registro estruturado de metadados para um artefato exportado.
     """
-    return {
+    registro = {
         "familia": familia,
         "formato": formato,
         "modelo_origem": str(caminho_origem),
@@ -365,17 +378,150 @@ def construir_registro_metadados(
         "status": status,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
+    if inspecao_quantizacao is not None:
+        registro["inspecao_quantizacao"] = inspecao_quantizacao
+    return registro
+
+
+def resolver_data_calibracao(familia: str, calibracao_dir: str | Path) -> Path:
+    """
+    Resolve o caminho de calibração PTQ (`data`) para a família:
+    diretório `classification` (ImageFolder `train/`+`val/`) para classificação
+    ou `calibracao_<familia>.yaml` para modelos de detecção/OCR.
+    """
+    _validar_familia(familia)
+    base = Path(calibracao_dir)
+    if familia == "classification":
+        return base / "classification"
+    return base / f"calibracao_{familia}.yaml"
+
+
+def parsear_precisao_por_familia(itens: Sequence[str] | None) -> dict[str, str]:
+    """
+    Faz parse de especificações no formato `familia=precisao` (ex.: `detection=int8`).
+    """
+    if not itens:
+        return {}
+    resultado: dict[str, str] = {}
+    for item in itens:
+        texto = str(item).strip()
+        if "=" not in texto:
+            raise ValueError(
+                f"Especificação inválida '{item}'. Use o formato familia=precisao "
+                f"(ex.: detection=int8). Precisões válidas: {', '.join(PRECISOES_VALIDAS)}."
+            )
+        familia_raw, precisao_raw = texto.split("=", 1)
+        familia = _validar_familia(familia_raw.strip().lower())
+        precisao = precisao_raw.strip().lower()
+        if precisao not in PRECISOES_VALIDAS:
+            raise ValueError(
+                f"Precisão inválida '{precisao}' para '{familia}'. "
+                f"Opções válidas: {', '.join(PRECISOES_VALIDAS)}."
+            )
+        resultado[familia] = precisao
+    return resultado
+
+
+def inspecionar_artefato_onnx(caminho_onnx: str | Path) -> dict[str, Any]:
+    """
+    Inspeciona um arquivo `.onnx` para comprovar presença real de nós de quantização
+    (QDQ / QLinear), dtypes dos inicializadores e `metadata_props` críticos.
+    """
+    import onnx
+    from onnx import TensorProto
+
+    p = Path(caminho_onnx)
+    if not p.is_file():
+        raise FileNotFoundError(f"Arquivo ONNX não encontrado para inspeção: {p}")
+
+    modelo = onnx.load(str(p), load_external_data=False)
+    nos_q: dict[str, int] = {}
+    for node in modelo.graph.node:
+        if node.op_type in OPS_QUANTIZACAO_ONNX:
+            nos_q[node.op_type] = nos_q.get(node.op_type, 0) + 1
+
+    dtype_nomes = {val: key for key, val in TensorProto.DataType.items()}
+    inicializadores_dtype: dict[str, int] = {}
+    for init in modelo.graph.initializer:
+        nome_dtype = dtype_nomes.get(init.data_type, f"TYPE_{init.data_type}")
+        inicializadores_dtype[nome_dtype] = inicializadores_dtype.get(nome_dtype, 0) + 1
+
+    chaves_criticas = {"end2end", "task", "imgsz", "batch", "stride", "names"}
+    meta_props = {
+        prop.key: prop.value
+        for prop in modelo.metadata_props
+        if prop.key in chaves_criticas
+    }
+
+    total_nos_q = sum(nos_q.values())
+    tem_int8 = any(k in inicializadores_dtype for k in ("INT8", "UINT8"))
+    tem_fp16 = "FLOAT16" in inicializadores_dtype
+
+    return {
+        "total_nos_grafo": len(modelo.graph.node),
+        "nos_quantizacao": {"total": total_nos_q, "por_op": nos_q},
+        "inicializadores_por_dtype": inicializadores_dtype,
+        "quantizado_int8": total_nos_q > 0 or tem_int8,
+        "convertido_fp16": tem_fp16,
+        "metadata_props": {k: v for k, v in meta_props.items() if k != "names"},
+        "possui_names_embutido": "names" in meta_props,
+    }
+
+
+def _garantir_metadados_onnx(
+    caminho_onnx: Path,
+    modelo_yolo: Any,
+    imgsz: int,
+    batch: int,
+    end2end_efetivo: bool | None,
+) -> None:
+    """
+    Garante que `metadata_props` críticos (`end2end`, `task`, `names`, `imgsz`,
+    `batch`, `stride`) estejam presentes no `.onnx` após quantização estática ORT.
+    """
+    import onnx
+
+    modelo = onnx.load(str(caminho_onnx))
+    existentes = {prop.key: prop for prop in modelo.metadata_props}
+    faltantes = {"task", "names", "imgsz", "batch", "stride"} - set(existentes)
+    if end2end_efetivo is not None and "end2end" not in existentes:
+        faltantes.add("end2end")
+
+    if not faltantes:
+        return
+
+    valores_esperados = {
+        "task": str(getattr(modelo_yolo, "task", "detect")),
+        "names": str(getattr(modelo_yolo, "names", {})),
+        "imgsz": str([int(imgsz), int(imgsz)]),
+        "batch": str(int(batch)),
+        "stride": str(int(max(getattr(modelo_yolo.model, "stride", [32])))),
+    }
+    if end2end_efetivo is not None:
+        valores_esperados["end2end"] = str(bool(end2end_efetivo))
+
+    alterado = False
+    for chave in sorted(faltantes):
+        if chave in valores_esperados:
+            prop = modelo.metadata_props.add()
+            prop.key = chave
+            prop.value = valores_esperados[chave]
+            alterado = True
+
+    if alterado:
+        onnx.save(modelo, str(caminho_onnx))
 
 
 def _mover_para_diretorio_saida(
     caminho_exportado: Path,
     pasta_destino: Path,
+    nome_arquivo_destino: str | None = None,
 ) -> Path:
     """
     Move arquivo ou diretório exportado para `pasta_destino/<nome>`.
     """
     pasta_destino.mkdir(parents=True, exist_ok=True)
-    destino = pasta_destino / caminho_exportado.name
+    destino = pasta_destino / (nome_arquivo_destino or caminho_exportado.name)
     if caminho_exportado.resolve() == destino.resolve():
         return destino
 
@@ -401,12 +547,15 @@ def exportar_lote(
     half: bool | None = None,
     int8: bool = False,
     data: str | Path | None = None,
+    calibracao_dir: str | Path | None = None,
+    precisao_por_familia: dict[str, str] | None = None,
     simplify: bool | None = None,
     dynamic: bool = False,
     opset: int | None = None,
     workspace: float | None = None,
     device: str | None = None,
     ocr_end2end: bool = False,
+    padronizar_nomes: bool = False,
     dry_run: bool = False,
     metadados_json: str | Path | None = None,
 ) -> list[dict[str, Any]]:
@@ -421,9 +570,19 @@ def exportar_lote(
         preset=preset,
         tamanho=tamanho,
     )
+    mapa_precisoes = dict(precisao_por_familia or {})
 
     yolo_cls = None
     if not dry_run:
+        if "engine" in formatos_validados:
+            import torch
+
+            if not torch.cuda.is_available():
+                raise RuntimeError(
+                    "Exportação TensorRT (.engine) requer GPU NVIDIA + CUDA disponível. "
+                    "Execute este comando diretamente na Jetson Orin Nano: "
+                    "python scripts/exportar_modelos.py --formatos engine --device 0"
+                )
         from ultralytics import YOLO
 
         yolo_cls = YOLO
@@ -432,6 +591,24 @@ def exportar_lote(
 
     for familia, caminho_origem in alvos.items():
         imgsz = resolucoes[familia]
+        precisao_override = mapa_precisoes.get(familia)
+        if precisao_override == "int8":
+            half_familia: bool | None = False
+            int8_familia = True
+        elif precisao_override == "fp16":
+            half_familia = True
+            int8_familia = False
+        elif precisao_override == "fp32":
+            half_familia = False
+            int8_familia = False
+        else:
+            half_familia = half
+            int8_familia = int8
+
+        data_familia = data
+        if int8_familia and data_familia is None and calibracao_dir is not None:
+            data_familia = resolver_data_calibracao(familia, calibracao_dir)
+
         for fmt in formatos_validados:
             compat = validar_compatibilidade_end2end(
                 familia=familia,
@@ -443,9 +620,9 @@ def exportar_lote(
                 formato=fmt,
                 imgsz=imgsz,
                 batch=batch,
-                half=half,
-                int8=int8,
-                data=data,
+                half=half_familia,
+                int8=int8_familia,
+                data=data_familia,
                 simplify=simplify,
                 dynamic=dynamic,
                 opset=opset,
@@ -470,7 +647,8 @@ def exportar_lote(
                 print(
                     f"[DRY-RUN] {familia} ({caminho_origem}) -> {fmt.upper()} | "
                     f"imgsz={imgsz} | precisao={registro['precisao']} | "
-                    f"end2end={args_export.get('end2end', 'N/A')}"
+                    f"end2end={args_export.get('end2end', 'N/A')} | "
+                    f"data={args_export.get('data', 'N/A')}"
                 )
                 registros.append(registro)
                 continue
@@ -478,6 +656,12 @@ def exportar_lote(
             if not caminho_origem.exists():
                 raise FileNotFoundError(
                     f"Modelo de origem não encontrado para '{familia}': {caminho_origem}"
+                )
+
+            if args_export.get("int8") and not args_export.get("data"):
+                raise ValueError(
+                    f"Exportação INT8 de '{familia}' requer --data ou --calibracao-dir "
+                    "para evitar calibração com dataset padrão incorreto."
                 )
 
             modelo = yolo_cls(str(caminho_origem))
@@ -495,9 +679,25 @@ def exportar_lote(
             )
             resultado_export = Path(str(modelo.export(**args_export)))
 
+            if fmt == "onnx" and resultado_export.is_file():
+                _garantir_metadados_onnx(
+                    resultado_export,
+                    modelo_yolo=modelo,
+                    imgsz=imgsz,
+                    batch=batch,
+                    end2end_efetivo=args_export.get("end2end"),
+                )
+
             if output_dir is not None:
                 destino_pasta = Path(output_dir) / caminho_origem.parent.name
-                resultado_export = _mover_para_diretorio_saida(resultado_export, destino_pasta)
+                nome_dest = f"{familia}.{fmt}" if (padronizar_nomes and fmt in {"onnx", "engine"}) else None
+                resultado_export = _mover_para_diretorio_saida(
+                    resultado_export,
+                    destino_pasta,
+                    nome_arquivo_destino=nome_dest,
+                )
+
+            inspecao = inspecionar_artefato_onnx(resultado_export) if fmt == "onnx" else None
 
             registro = construir_registro_metadados(
                 familia=familia,
@@ -508,10 +708,17 @@ def exportar_lote(
                 compatibilidade_end2end=compat,
                 status="exportado",
                 end2end_checkpoint=end2end_checkpoint,
+                inspecao_quantizacao=inspecao,
             )
+            info_q = ""
+            if inspecao is not None:
+                info_q = (
+                    f" | QDQ={inspecao['nos_quantizacao']['total']} "
+                    f"| dtypes={inspecao['inicializadores_por_dtype']}"
+                )
             print(
                 f"[OK] {resultado_export} ({registro['tamanho_mb']} MiB | "
-                f"precisao={registro['precisao']})"
+                f"precisao={registro['precisao']}{info_q})"
             )
             registros.append(registro)
 
@@ -633,7 +840,29 @@ def criar_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--data",
         default=None,
-        help="Caminho para YAML de calibração usado em exportações --int8.",
+        help="Caminho único para YAML/diretório de calibração usado em exportações --int8.",
+    )
+    parser.add_argument(
+        "--calibracao-dir",
+        default=None,
+        help=(
+            "Diretório base gerado pelo C3-01 (ex.: Dataset/Quantizacao/calibracao) para "
+            "resolver automaticamente o conjunto PTQ de cada família."
+        ),
+    )
+    parser.add_argument(
+        "--precisao-por-familia",
+        nargs="+",
+        default=None,
+        help=(
+            "Sobrepõe precisão por família no formato familia=precisao "
+            "(ex.: detection=int8 classification=fp16 mercosur=fp16 renavam=fp16)."
+        ),
+    )
+    parser.add_argument(
+        "--padronizar-nomes",
+        action="store_true",
+        help="Com --output-dir, renomeia artefatos (ex.: detection_int8.onnx -> detection.onnx).",
     )
     parser.add_argument(
         "--dynamic",
@@ -702,6 +931,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     try:
+        precisao_por_familia = parsear_precisao_por_familia(args.precisao_por_familia)
         exportar_lote(
             formatos=args.formatos,
             familias=args.familias,
@@ -714,16 +944,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             half=half_opt,
             int8=args.int8,
             data=args.data,
+            calibracao_dir=args.calibracao_dir,
+            precisao_por_familia=precisao_por_familia,
             simplify=False if args.no_simplify else None,
             dynamic=args.dynamic,
             opset=args.opset,
             workspace=args.workspace,
             device=args.device,
             ocr_end2end=args.ocr_end2end,
+            padronizar_nomes=args.padronizar_nomes,
             dry_run=args.dry_run,
             metadados_json=args.metadados_json,
         )
-    except (ValueError, FileNotFoundError) as exc:
+    except (ValueError, FileNotFoundError, RuntimeError) as exc:
         print(f"[ERRO] {exc}", file=sys.stderr)
         return 1
 
