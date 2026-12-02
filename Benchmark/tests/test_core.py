@@ -1,9 +1,11 @@
 import csv
+import json
+import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
-
-import sys
+from unittest.mock import patch
 
 CURRENT = Path(__file__).resolve().parents[1]
 if str(CURRENT) not in sys.path:
@@ -117,6 +119,74 @@ class CoreBenchmarkTests(unittest.TestCase):
             self.assertIn(chave, meta)
         self.assertIsInstance(meta["gpu_disponivel"], bool)
         self.assertTrue(meta["hardware_resumo"])
+
+    def test_isolamento_camada_neutra_sem_dominio(self):
+        padrao_dominio = re.compile(
+            r"(?:import\s+pipeline|from\s+pipeline|Functions\.|Models/|mercosur|renavam|placa|piv)",
+            re.IGNORECASE,
+        )
+        for nome in ("core.py", "telemetria.py", "benchmark.py", "adapter_exemplo.py"):
+            conteudo = (CURRENT / nome).read_text(encoding="utf-8")
+            correspondencia = padrao_dominio.search(conteudo)
+            self.assertIsNone(
+                correspondencia,
+                f"Referência de domínio encontrada em {nome}: {correspondencia.group(0) if correspondencia else ''}",
+            )
+
+    def test_benchmark_cli_neutro_com_adaptador_e_telemetria(self):
+        import benchmark
+
+        with tempfile.TemporaryDirectory() as diretorio:
+            raiz = Path(diretorio)
+            imagem = raiz / "img.jpg"
+            imagem.write_bytes(b"fake-image")
+            peso = raiz / "modelo_a.bin"
+            peso.write_bytes(b"0" * 1024 * 64)
+
+            adaptador = raiz / "adaptador_tmp.py"
+            adaptador.write_text(
+                "\n".join([
+                    "from pathlib import Path",
+                    f"PESO = Path({str(peso)!r})",
+                    "def criar_modelos_individuais(imagens):",
+                    "    return {'modelo_a': lambda: len(imagens)}",
+                    "def criar_variantes_sistema(imagens):",
+                    "    return {'sistema_a': lambda: len(imagens)}",
+                    "def obter_caminhos_modelos():",
+                    "    return {'modelo_a': PESO}",
+                ]),
+                encoding="utf-8",
+            )
+            saida = raiz / "out"
+            argv = [
+                "benchmark.py",
+                "--adapter",
+                str(adaptador),
+                "--images",
+                str(imagem),
+                "--pipeline",
+                "--repetitions",
+                "2",
+                "--warmup",
+                "1",
+                "--telemetria",
+                "off",
+                "--output",
+                str(saida),
+            ]
+            with patch.object(sys, "argv", argv):
+                benchmark.main()
+
+            resumo_json = json.loads((saida / "summary.json").read_text(encoding="utf-8"))
+            self.assertIn("metadata", resumo_json)
+            self.assertIn("memoria", resumo_json)
+            self.assertIn("antes", resumo_json["memoria"])
+            self.assertIn("depois", resumo_json["memoria"])
+            self.assertIn("telemetria_hardware", resumo_json)
+            self.assertEqual(resumo_json["telemetria_hardware"]["backend"], "none")
+            self.assertIn("modelo_a", resumo_json["tamanhos_modelos_mb"])
+            self.assertGreater(resumo_json["tamanho_total_modelos_mb"], 0.0)
+            self.assertEqual(len(resumo_json["results"]), 2)
 
 
 if __name__ == "__main__":

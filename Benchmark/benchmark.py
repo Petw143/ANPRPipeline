@@ -21,6 +21,12 @@ from core import (
     salvar_csv,
     salvar_json,
 )
+from telemetria import (
+    ColetorTelemetriaHardware,
+    calcular_tamanho_em_disco_mb,
+    medir_memoria_processo,
+    resetar_pico_vram,
+)
 
 
 def analisar_especificacao(valor: str) -> tuple[str, Path]:
@@ -61,6 +67,23 @@ def main() -> None:
     parser.add_argument("--repetitions", type=int, default=10)
     parser.add_argument("--warmup", type=int, default=3)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--device",
+        default=None,
+        help="Dispositivo de inferência no modo --model (ex.: cpu, 0, cuda:0).",
+    )
+    parser.add_argument(
+        "--telemetria",
+        default="off",
+        choices=("off", "auto", "tegrastats", "vcgencmd", "thermal_sysfs"),
+        help="Coleta opcional de telemetria térmica/energética em thread não-bloqueante.",
+    )
+    parser.add_argument(
+        "--intervalo-telemetria",
+        type=float,
+        default=1.0,
+        help="Intervalo de amostragem da telemetria em segundos.",
+    )
     parser.add_argument("--output", type=Path, default=Path("benchmark_results"))
     args = parser.parse_args()
     inicio_benchmark = time.perf_counter()
@@ -69,6 +92,8 @@ def main() -> None:
         parser.error("--repetitions deve ser >= 1")
     if args.warmup < 0:
         parser.error("--warmup deve ser >= 0")
+    if args.intervalo_telemetria <= 0:
+        parser.error("--intervalo-telemetria deve ser > 0")
 
     if not args.images:
         parser.error("Informe ao menos uma imagem com --images")
@@ -79,77 +104,103 @@ def main() -> None:
             parser.error(f"Imagem não encontrada: {caminho}")
 
     medicoes = []
+    tamanhos_modelos_mb: dict[str, float] = {}
+    caminhos_modelos_unicos: list[Path] = []
+    resetar_pico_vram()
+    memoria_antes = medir_memoria_processo()
+    coletor = ColetorTelemetriaHardware(
+        backend=args.telemetria,
+        intervalo_s=args.intervalo_telemetria,
+    )
+    coletor.iniciar()
+    try:
+        if args.adapter:
+            adapter_path = args.adapter.resolve()
+            if not adapter_path.is_file():
+                parser.error(f"Adaptador não encontrado: {adapter_path}")
 
-    if args.adapter:
-        adapter_path = args.adapter.resolve()
-        if not adapter_path.is_file():
-            parser.error(f"Adaptador não encontrado: {adapter_path}")
+            spec = importlib.util.spec_from_file_location("benchmark_adapter", adapter_path)
+            if spec is None or spec.loader is None:
+                parser.error(f"Não foi possível carregar o adaptador: {adapter_path}")
 
-        spec = importlib.util.spec_from_file_location("benchmark_adapter", adapter_path)
-        if spec is None or spec.loader is None:
-            parser.error(f"Não foi possível carregar o adaptador: {adapter_path}")
+            adaptador = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(adaptador)
 
-        adaptador = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(adaptador)
+            criar_modelos = getattr(adaptador, "criar_modelos_individuais", None)
+            if not callable(criar_modelos):
+                parser.error("O adaptador deve implementar criar_modelos_individuais(imagens)")
 
-        criar_modelos = getattr(adaptador, "criar_modelos_individuais", None)
-        if not callable(criar_modelos):
-            parser.error("O adaptador deve implementar criar_modelos_individuais(imagens)")
-
-        executaveis_modelos = criar_modelos(imagens)
-        medicoes.extend(medir_modelos_individuais(
-            executaveis_modelos,
-            repeticoes=args.repetitions,
-            warmup=args.warmup,
-            seed=args.seed,
-        ))
-
-        if args.pipeline:
-            criar_variantes = getattr(adaptador, "criar_variantes_sistema", None)
-            if not callable(criar_variantes):
-                parser.error("O adaptador não implementa criar_variantes_sistema(imagens)")
-
-            medicoes.extend(medir_variantes(
-                criar_variantes(imagens),
+            executaveis_modelos = criar_modelos(imagens)
+            medicoes.extend(medir_modelos_individuais(
+                executaveis_modelos,
                 repeticoes=args.repetitions,
                 warmup=args.warmup,
                 seed=args.seed,
             ))
 
-    else:
-        if not args.model:
-            parser.error("Informe --model ou --adapter")
+            if args.pipeline:
+                criar_variantes = getattr(adaptador, "criar_variantes_sistema", None)
+                if not callable(criar_variantes):
+                    parser.error("O adaptador não implementa criar_variantes_sistema(imagens)")
 
-        import cv2
+                medicoes.extend(medir_variantes(
+                    criar_variantes(imagens),
+                    repeticoes=args.repetitions,
+                    warmup=args.warmup,
+                    seed=args.seed,
+                ))
 
-        entradas = []
-        for caminho in imagens:
-            entrada = cv2.imread(str(caminho))
-            if entrada is None:
-                raise FileNotFoundError(f"Não foi possível carregar a imagem: {caminho}")
-            entradas.append(entrada)
+            obter_caminhos = getattr(adaptador, "obter_caminhos_modelos", None)
+            if callable(obter_caminhos):
+                mapa_caminhos = obter_caminhos()
+                if isinstance(mapa_caminhos, dict):
+                    for ident, caminho_modelo in mapa_caminhos.items():
+                        p = Path(caminho_modelo)
+                        tamanhos_modelos_mb[str(ident)] = calcular_tamanho_em_disco_mb([p])
+                        caminhos_modelos_unicos.append(p)
 
-        executaveis = {}
-        for identificador, caminho in args.model:
-            if not caminho.is_file():
-                parser.error(f"Modelo não encontrado: {caminho}")
+        else:
+            if not args.model:
+                parser.error("Informe --model ou --adapter")
 
-            modelo = YOLO(str(caminho), task=args.task)
-            indice = [0]
+            import cv2
 
-            def executar(modelo=modelo, indice=indice):
-                entrada = entradas[indice[0] % len(entradas)]
-                indice[0] += 1
-                return modelo(entrada, verbose=False, save=False)
+            entradas = []
+            for caminho in imagens:
+                entrada = cv2.imread(str(caminho))
+                if entrada is None:
+                    raise FileNotFoundError(f"Não foi possível carregar a imagem: {caminho}")
+                entradas.append(entrada)
 
-            executaveis[identificador] = executar
+            executaveis = {}
+            for identificador, caminho in args.model:
+                if not caminho.exists():
+                    parser.error(f"Modelo não encontrado: {caminho}")
 
-        medicoes.extend(medir_modelos_individuais(
-            executaveis,
-            repeticoes=args.repetitions,
-            warmup=args.warmup,
-            seed=args.seed,
-        ))
+                tamanhos_modelos_mb[identificador] = calcular_tamanho_em_disco_mb([caminho])
+                caminhos_modelos_unicos.append(caminho)
+                modelo = YOLO(str(caminho), task=args.task)
+                indice = [0]
+                kwargs_exec = {"verbose": False, "save": False}
+                if args.device is not None:
+                    kwargs_exec["device"] = args.device
+
+                def executar(modelo=modelo, indice=indice, kwargs_exec=kwargs_exec):
+                    entrada = entradas[indice[0] % len(entradas)]
+                    indice[0] += 1
+                    return modelo(entrada, **kwargs_exec)
+
+                executaveis[identificador] = executar
+
+            medicoes.extend(medir_modelos_individuais(
+                executaveis,
+                repeticoes=args.repetitions,
+                warmup=args.warmup,
+                seed=args.seed,
+            ))
+    finally:
+        telemetria_hardware = coletor.parar()
+    memoria_depois = medir_memoria_processo()
 
     resumo = resumir(medicoes)
     duracao_execucao_s = round(time.perf_counter() - inicio_benchmark, 3)
@@ -188,6 +239,18 @@ def main() -> None:
             "warmup": args.warmup,
             "seed": args.seed,
             "task": args.task,
+            "device": args.device,
+            "tamanhos_modelos_mb": tamanhos_modelos_mb,
+            "tamanho_total_modelos_mb": (
+                calcular_tamanho_em_disco_mb(caminhos_modelos_unicos)
+                if caminhos_modelos_unicos
+                else 0.0
+            ),
+            "memoria": {
+                "antes": memoria_antes,
+                "depois": memoria_depois,
+            },
+            "telemetria_hardware": telemetria_hardware,
             "results": resumo,
         },
     )

@@ -90,12 +90,14 @@ python Benchmark/benchmark.py --model modelo-a=caminho/modelo_a.pt --images imag
 
 Opções principais:
 
-- `--model`: associa um identificador a um arquivo de modelo; pode ser repetido.
+- `--model`: associa um identificador a um arquivo ou diretório de modelo (`.pt`, `.onnx`, `.engine`, `_ncnn_model/`); pode ser repetido.
 - `--images`: lista de imagens usadas nas medições.
 - `--task`: tarefa do Ultralytics, como `detect`, `classify`, `segment`, `pose` ou `obb`.
+- `--device`: dispositivo opcional de inferência no modo `--model` (ex.: `cpu`, `0`, `cuda:0`).
 - `--warmup`: quantidade de ciclos de aquecimento.
 - `--repetitions`: quantidade de repetições efetivas.
 - `--seed`: seed para reproduzir a ordem das execuções.
+- `--telemetria` / `--intervalo-telemetria`: coleta térmica/energética não-bloqueante em thread daemon (`off`, `auto`, `tegrastats`, `vcgencmd`, `thermal_sysfs`).
 - `--output`: diretório dos resultados.
 
 ## Uso com adaptador
@@ -149,11 +151,13 @@ Por padrão, o benchmark neutro gera:
 
 - `raw_measurements.csv`: identificador, rodada, ordem, tempo e erro de cada execução;
 - `summary.csv`: identificador, `n`, média, desvio padrão, mínimo, percentis (`p50_ms`, `p95_ms`, `p99_ms`), máximo e `fps`;
-- `summary.json`: metadados do ambiente/duração (`metadata`), configuração e resultados consolidados.
+- `summary.json`: metadados do ambiente/duração (`metadata`), configuração, tamanho dos modelos em disco (`tamanhos_modelos_mb` / `tamanho_total_modelos_mb`), memória RAM/VRAM (`memoria`), telemetria (`telemetria_hardware`) e resultados consolidados (`results`).
 
 Os resultados específicos históricos do projeto permanecem em `Benchmark/benchmark_results/`. Os arquivos incluem medições brutas, resumos, comparação YOLO/HSV e resultados end-to-end.
 
 ## Reutilização em outro projeto
+
+Os arquivos autossuficientes e agnósticos de domínio que podem ser copiados diretamente para outro projeto de visão computacional são: `core.py`, `telemetria.py`, `benchmark.py`, `adapter_exemplo.py`, além dos testes `tests/test_core.py` e `tests/test_telemetria.py`.
 
 Use `adapter_exemplo.py` como ponto de partida. No adaptador novo:
 
@@ -161,7 +165,8 @@ Use `adapter_exemplo.py` como ponto de partida. No adaptador novo:
 2. Prepare a entrada esperada por cada modelo.
 3. Implemente `criar_modelos_individuais(caminhos_imagens)`.
 4. Implemente `criar_variantes_sistema(caminhos_imagens)` quando houver pipelines ou configurações completas a comparar.
-5. Execute o benchmark neutro com `--adapter`.
+5. Opcionalmente implemente `obter_caminhos_modelos()` retornando `{identificador: caminho}` para registrar tamanho em disco automaticamente em `summary.json`.
+6. Execute o benchmark neutro com `--adapter` (e opcionalmente `--telemetria auto`).
 
 O adaptador pode ser usado com PyTorch, TensorFlow, ONNX, Ultralytics ou qualquer framework que ofereça uma função executável sem argumentos. Esse requisito permite reutilizar warm-up, embaralhamento, estatísticas e exportação sem incorporar nomes ou caminhos específicos do novo projeto ao núcleo.
 
