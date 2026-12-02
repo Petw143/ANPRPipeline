@@ -15,6 +15,7 @@
 \renewcommand{\refname}{REFERÊNCIAS}
 \renewcommand\citepunct{], [}
 \renewcommand\citedash{]--[}
+\providecommand{\xfigwd}{0pt}
 \graphicspath{{imagens_pt/}}
 
 \def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
@@ -160,15 +161,87 @@ Para ajustar o compromisso entre acurácia, tamanho dos pesos e taxa de quadros 
 No nível de compilação e aceleração de inferência, a conversão de pesos originais para formatos portáveis e específicos de hardware --- tais como \emph{Open Neural Network Exchange} (ONNX) em CPU, NCNN em processadores baseados na arquitetura ARM (do inglês \emph{Advanced RISC Machine}) como o Raspberry Pi 5 e TensorRT em unidades de processamento gráfico (GPU, do inglês \emph{Graphics Processing Unit}) embarcadas --- permite explorar grafos fundidos e menor precisão numérica. A quantização pós-treinamento (PTQ, do inglês \emph{Post-Training Quantization}) para ponto flutuante de 16 bits (FP16) e inteiros de 8 bits (INT8) reduz expressivamente a pegada em disco e o tráfego de memória; contudo, detectores baseados em YOLO apresentam alta sensibilidade numérica na cabeça de regressão de caixas delimitadoras e nos tensores de saída após o pós-processamento acoplado (\emph{end-to-end}). Assim, a preservação de nós críticos de saída em FP32 (quantização seletiva), aliada à escolha adequada do método de calibração (MinMax, Entropia ou Percentil) sobre amostras reais do domínio e à atenção a limitações de acumuladores de 16 bits em processadores x86 sem instruções vetoriais VNNI (\emph{Vector Neural Network Instructions}), torna-se decisiva para evitar degradação severa de acurácia. Por fim, o surgimento recente de soluções híbridas integradas de detecção de texto seguida de OCR sequencial (como a abordagem \texttt{YOLO26-OCR}) motiva a avaliação experimental controlada contra pipelines modulares especializados, examinando não apenas acurácia e latência, mas também portabilidade entre versões de interpretador Python, compatibilidade de exportação para ARM/NCNN e suscetibilidade a falsos positivos textuais fora da região da placa.% TODO(T6-12): vincular novas citações (YOLO26, ONNX Runtime, NCNN, TensorRT, PaddleOCR) após descomentar referencias.bib
 
 % ====================================================================
-% SEÇÃO III — METODOLOGIA (Esqueleto a ser preenchido em T6-06 e T6-07)
+% SEÇÃO III — METODOLOGIA (Parte 1: III-A a III-E redigidas em T6-06)
 % ====================================================================
 \section{Metodologia}
 \label{sec:methodology}
-% Subseções planejadas: III-A Visão Geral do Pipeline; III-B Detecção e Validação Espacial;
-% III-C Recorte, Perspectiva e Upscaling; III-D Classificação Híbrida HSV + YOLO26;
-% III-E OCR Especializado e Regex; III-F Datasets, Transfer Learning e Hold-Out;
-% III-G Otimizações Embarcadas; III-H Protocolo de Benchmark e Repositório GitHub.
-A metodologia completa do pipeline modular, a caracterização detalhada dos conjuntos de dados, as otimizações embarcadas e o protocolo experimental serão descritos nas subseções seguintes durante a sequência de desenvolvimento deste manuscrito.
+
+\subsection{Visão Geral da Arquitetura do Pipeline Modular}
+O sistema proposto estrutura o reconhecimento automático de placas veiculares como um pipeline hierárquico em cinco estágios sequenciais: detecção conjunta de veículos e placas com validação espacial geométrica, recorte com correção condicional de perspectiva e melhoria proporcional de contraste, classificação híbrida do padrão de placa, detecção especializada de caracteres e pós-processamento sintático restrito por gramática. Como ilustrado na Fig.~\ref{fig:pipeline_diagram}, o contexto geométrico restringe as regiões candidatas antes da leitura óptica, enquanto o contexto estrutural das normas brasileiras filtra e corrige a sequência final na saída.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.86\textwidth]{pipeline_diagram_pt.png}
+    \caption{Visão geral da arquitetura hierárquica sensível ao contexto para o reconhecimento automático de placas veiculares.}
+    \label{fig:pipeline_diagram}
+\end{figure*}
+
+A coexistência de dois padrões oficiais no Brasil exige tratamento especializado no estágio de reconhecimento. O padrão legado RENAVAM apresenta fundo cinza, caracteres escuros espaçados e estrutura fixa \texttt{LLLNNNN} (três letras seguidas de quatro dígitos), ao passo que o padrão Mercosul (PIV) utiliza fundo branco, faixa superior azul com identificação nacional e estrutura \texttt{LLLNLNN}, alterando a quinta posição para letra e empregando família tipográfica distinta. Fig.~\ref{fig:padroes_placas} compara visualmente os dois formatos tratados pela arquitetura. Todos os módulos neurais baseiam-se em variantes da família YOLO26, cujos conjuntos de dados, otimizações embarcadas e protocolo de avaliação são detalhados nas Subseções~III-F a~III-H.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=0.92\columnwidth]{comparacao_padroes_placas_pt.png}
+    \caption{Comparação visual entre os padrões de identificação veicular brasileiros atendidos pelo pipeline: (a) padrão Mercosul e (b) padrão legado RENAVAM.}
+    \label{fig:padroes_placas}
+\end{figure}
+
+\subsection{Detecção Conjunta de Veículos e Placas e Validação Espacial Geométrica}
+No primeiro estágio, um único detector YOLO26 localiza simultaneamente duas classes de interesse: veículos e placas veiculares. Embora a detecção conjunta compartilhe a extração de características em uma única passagem pela rede, ela não garante por si só a relação de pertencimento entre cada placa detectada e um veículo válido, podendo gerar falsos positivos sobre fachadas, adesivos ou letreiros laterais. Para impor consistência espacial antes da etapa de leitura, cada par candidato veículo--placa recebe primeiramente o escore de compatibilidade geométrica definido em \eqref{eq:geometric_score}, calculado após uma expansão simétrica de $5\%$ nas dimensões da caixa delimitadora do veículo:
+\begin{equation}
+S_{\mathrm{geom}} = 0,55\, S_{\mathrm{overlap}} + 0,30\, S_{\mathrm{dist}} + 0,15\, I_{\mathrm{inc}},
+\label{eq:geometric_score}
+\end{equation}
+em que $S_{\mathrm{overlap}} \in [0, 1]$ representa a razão entre a área de interseção veículo--placa e a área total da placa (limitada a $1,0$), $S_{\mathrm{dist}} = \max(0; 1 - d/D)$ mede a proximidade normalizada por meio da distância euclidiana $d$ entre os centroides e da diagonal $D$ da caixa expandida do veículo, e $I_{\mathrm{inc}} \in \{0, 1\}$ assume valor unitário quando o centroide da placa situa-se no interior da caixa expandida do veículo.
+
+As confianças individuais de predição retornadas pelo detector para o veículo ($C_{\mathrm{car}}$) e para a placa ($C_{\mathrm{plate}}$) são incorporadas como termo auxiliar de desempate no escore final:
+\begin{equation}
+S_{\mathrm{final}} = S_{\mathrm{geom}} + 0,01\, C_{\mathrm{car}} + 0,01\, C_{\mathrm{plate}}.
+\label{eq:final_score}
+\end{equation}
+Apenas pares com $S_{\mathrm{final}} \geq \tau$ (com limiar $\tau = 0,35$) são aceitos para os estágios subsequentes, descartando associações espacialmente inconsistentes antes do processamento da imagem recortada. Fig.~\ref{fig:validacao_espacial} exemplifica o cálculo dos componentes geométricos e a seleção de um par válido em cena real.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.92\textwidth]{validacao_espacial_pt.pdf}
+    \caption{Exemplo de validação espacial geométrica entre veículo e placa em imagem real, exibindo a caixa expandida, os vetores de distância entre centroides e o detalhamento do escore final ($S_{\mathrm{final}} = 0,969 \geq 0,35$).}
+    \label{fig:validacao_espacial}
+\end{figure*}
+
+\subsection{Recorte Seguro, Correção Condicional de Perspectiva e Ampliação Proporcional Controlada}
+Após a associação espacial, o recorte da placa é extraído aplicando contenção numérica segura (\emph{clamping}) às dimensões válidas $[0, W_{\mathrm{img}}] \times [0, H_{\mathrm{img}}]$ da imagem original, descartando caixas degeneradas ou invertidas antes de qualquer operação matricial em OpenCV. Em seguida, uma etapa conservadora de retificação geométrica em duas fases evita deformações desnecessárias em placas já alinhadas: inicialmente, aplicam-se detecção de bordas de Canny e transformada probabilística de Hough (\texttt{HoughLinesP}) para estimar o ângulo médio de inclinação $\theta$; se $|\theta| \leq 3,0^\circ$, a etapa é encerrada sem transformação homográfica.
+
+Caso contrário ($|\theta| > 3,0^\circ$), a segunda fase aplica limiarização adaptativa gaussiana e operações morfológicas para localizar contornos candidatos e aproximar um polígono fechado de quatro vértices, ordenados por quadrante geométrico para evitar colisões de vértices em rotações próximas de $45^\circ$ antes da projeção por homografia (\texttt{warpPerspective}). Se o quadrilátero não for identificado, utiliza-se o retângulo envolvente de área mínima (\texttt{minAreaRect}) como alternativa ou preserva-se o recorte original quando nenhum contorno confiável emerge, conforme detalhado na Fig.~\ref{fig:fluxograma_perspectiva}.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=0.92\columnwidth]{fluxograma_correcao_perspectiva_pt.pdf}
+    \caption{Fluxograma da etapa de correção condicional de perspectiva em duas fases com retorno seguro ao recorte original.}
+    \label{fig:fluxograma_perspectiva}
+\end{figure}
+
+Antes da classificação e leitura óptica, melhorias condicionais de qualidade são acionadas apenas quando o recorte possui baixa resolução espacial ($W < 200\text{ px}$ ou $H < 60\text{ px}$) ou baixa confiança de detecção ($C_{\mathrm{plate}} < 0,75$). Nessa condição, aplica-se ampliação proporcional (\emph{upscaling}) por interpolação bicúbica com dimensões mínimas de $320 \times 100\text{ px}$ e teto de largura fixado em $640\text{ px}$. Essa restrição proporcional --- alinhada à razão de aspecto nominal de $40\text{ cm} \times 13\text{ cm}$ das placas brasileiras --- corrige a ampliação quadrada fixa de $640 \times 640\text{ px}$ da implementação preliminar, que elevava recortes de $150 \times 50\text{ px}$ até $1920 \times 640\text{ px}$ ($\approx 36\times$ mais pixels) e ultrapassava o limite de segurança de $800\text{ px}$ de largura que desativava o filtro de redução de ruído. Sobre o recorte normalizado aplicam-se máscara de nitidez (\emph{unsharp masking}, $\sigma = 2,0$), equalização adaptativa de histograma com limite de contraste (CLAHE, do inglês \emph{Contrast Limited Adaptive Histogram Equalization}, limite de corte $2,0$ e grade $8 \times 8$) apenas no canal de luminância do espaço CIELAB, e filtragem bilateral preservadora de bordas ($d = 5$, $\sigma_{\mathrm{cor}} = 50$, $\sigma_{\mathrm{espaco}} = 50$).
+
+\subsection{Classificação Híbrida de Padrão de Placa}
+A identificação do padrão entre Mercosul e legado utiliza um mecanismo híbrido em cascata que privilegia uma heurística determinística leve no espaço de cor HSV antes de recorrer à inferência neural. Como a faixa superior azul das placas Mercosul ocupa a região superior do recorte (cor de referência $\mathrm{RGB}(14, 55, 161)$), calcula-se o percentual $p_{\mathrm{azul}}$ de pixels dentro do intervalo $H \in [100, 125]$, $S \geq 100$ e $V \geq 40$ (escala OpenCV $H \in [0, 180]$) sobre os $30\%$ superiores da altura do recorte.
+
+Com base nos percentuais observados no conjunto de calibração, a heurística atribui o padrão e um escore de confiança $C_{\mathrm{HSV}} \in [0, 1]$ em quatro regimes: para $p_{\mathrm{azul}} \geq 8,0\%$, classifica-se como Mercosul com confiança entre $0,80$ e $1,00$; para $3,0\% \leq p_{\mathrm{azul}} < 8,0\%$, como Mercosul provável ($C_{\mathrm{HSV}} \in [0,50; 0,80)$); na zona ambígua $0,5\% \leq p_{\mathrm{azul}} < 3,0\%$, atribui-se confiança reduzida de $0,30$; e para $p_{\mathrm{azul}} < 0,5\%$, classifica-se como padrão legado com confiança entre $0,70$ e $0,90$. Quando $C_{\mathrm{HSV}} \geq \tau_{\mathrm{HSV}}$ (adotando $\tau_{\mathrm{HSV}} = 0,80$ na configuração padrão, cujo ponto ótimo é analisado na Seção~IV-C), o recorte é roteado diretamente em menos de $0,2\text{ ms}$; em casos incertos sob sombras, reflexos ou superexposição ($C_{\mathrm{HSV}} < \tau_{\mathrm{HSV}}$), aciona-se o classificador YOLO26-N como contingência (\emph{fallback}).
+
+\subsection{Reconhecimento Especializado de Caracteres, Execução Sem Sobrecarga e Validação Gramatical}
+De acordo com o padrão classificado, o recorte pré-processado é direcionado exclusivamente ao detector de caracteres especialista correspondente (\texttt{mercosur} para placas PIV ou \texttt{renavam} para placas antigas), evitando confusão entre tipografias distintas. Em razão da proximidade geométrica entre símbolos adjacentes e da possibilidade de múltiplos dígitos repetidos, os detectores de OCR operam com supressão de não-máximos (NMS, do inglês \emph{Non-Maximum Suppression}) desacoplada (\texttt{end2end=False}) e limiar de interseção sobre união (IoU, do inglês \emph{Intersection over Union}) reduzido para $0,25$.
+
+Visando à implantação em dispositivos embarcados de borda com memória restrita, o estágio incorpora quatro otimizações de engenharia fora da rede neural: (i) gerenciamento unificado em cache indexado por \texttt{(caminho\_absoluto, tarefa)} com suporte a múltiplos formatos (\texttt{.pt}, \texttt{.onnx}, \texttt{.engine} e diretórios \texttt{\_ncnn\_model}); (ii) carregamento sob demanda (\emph{lazy loading}) dos pesos de OCR, carregando apenas o modelo especialista correspondente ao padrão classificado em cada quadro; (iii) ordenação direta dos tensores de caixas delimitadoras retornados pelo modelo, eliminando a conversão intermediária para JSON que introduzia latência de serialização no caminho crítico; e (iv) modo embarcado sem gravação intermediária em disco (\emph{zero-I/O}), suprimindo escritas de imagens e anotações temporárias durante a inferência contínua.
+
+Na reconstrução da sequência alfanumérica, os caracteres detectados são ordenados da esquerda para a direita pela coordenada horizontal $x_1$, dispondo também de agrupamento bidimensional no eixo vertical para suportar placas de duas linhas quando a dispersão vertical excede $\max(14\text{ px}; 0,8\, h_{\mathrm{mediana}})$. A sequência bruta ordenada (\texttt{placa\_bruta}) é então submetida ao mecanismo de correção posicional guiado pela máscara esperada do padrão classificado, aplicando exclusivamente as equivalências visuais bidirecionais $0 \leftrightarrow \mathrm{O}$, $1 \leftrightarrow \mathrm{I}$, $2 \leftrightarrow \mathrm{Z}$, $4 \leftrightarrow \mathrm{A}$, $5 \leftrightarrow \mathrm{S}$, $6 \leftrightarrow \mathrm{G}$, $7 \leftrightarrow \mathrm{T}$ e $8 \leftrightarrow \mathrm{B}$ nas posições restritas a letras ou dígitos. Por fim, a sequência resultante é verificada pelas expressões regulares \texttt{\string^[A-Z]\{3\}\textbackslash d[A-Z]\textbackslash d\{2\}\$} (Mercosul) e \texttt{\string^[A-Z]\{3\}\textbackslash d\{4\}\$} (legado), retornando a cadeia validada e um indicador booleano estrito de validade estrutural (\texttt{valida}). Fig.~\ref{fig:exemplo_regex} ilustra o processo completo da detecção bruta à validação sintática final.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=0.98\columnwidth]{exemplo_regex_ieee_pt.pdf}
+    \caption{Ilustração das etapas de ordenação espacial, correção posicional orientada por máscara alfanumérica e validação gramatical por expressão regular em uma placa Mercosul.}
+    \label{fig:exemplo_regex}
+\end{figure}
+
+% TODO(T6-07): Inserir Subseções III-F (Conjuntos de Dados, Transfer Learning e Hold-Out + Tabela II),
+% III-G (Otimizações para Dispositivos Embarcados) e III-H (Protocolo de Benchmark e Repositório GitHub).
 
 % ====================================================================
 % SEÇÃO IV — RESULTADOS E DISCUSSÃO (Esqueleto a ser preenchido em T6-08 a T6-10)
