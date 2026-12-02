@@ -78,6 +78,9 @@ METODOLOGIA = (
 
 RUIDOS_INSTITUCIONAIS_PLACA = frozenset({"BRASIL", "MERCOSUL", "MERCOSUR", "BR"})
 
+MODELO_FT_CROP_PADRAO = Path("Models/YOLO26_OCR/yolo26_text_ft_best.pt")
+MODELO_FT_FULL_PADRAO = Path("Models/YOLO26_OCR/yolo26_text_ft_best_veiculo_placa_inteira.pt")
+
 BRACOS_PADRAO = [
     "baseline_m_n_m_m",
     "otimizado_n_n_n_n_hsv",
@@ -1060,10 +1063,24 @@ def avaliar_braco_yolo26_ocr(
 def _montar_especificacoes_bracos(args: argparse.Namespace) -> list[dict[str, Any]]:
     """Resolve lista ordenada de braços experimentais a partir dos argumentos CLI."""
     bracos_solicitados = list(args.bracos)
-    if args.modelo_yolo26_ocr_ft:
-        for extra in ("yolo26_ocr_ft_full", "yolo26_ocr_ft_crop"):
-            if extra not in bracos_solicitados:
-                bracos_solicitados.append(extra)
+    ft_legado = getattr(args, "modelo_yolo26_ocr_ft", None)
+    ft_crop = getattr(args, "modelo_yolo26_ocr_ft_crop", None) or ft_legado
+    ft_full = getattr(args, "modelo_yolo26_ocr_ft_full", None) or ft_legado
+    todos_ft = bool(getattr(args, "todos_ft_disponiveis", False))
+
+    if todos_ft or ("yolo26_ocr_ft_crop" in bracos_solicitados and ft_crop is None):
+        if ft_crop is None and MODELO_FT_CROP_PADRAO.is_file():
+            ft_crop = MODELO_FT_CROP_PADRAO
+    if todos_ft or ("yolo26_ocr_ft_full" in bracos_solicitados and ft_full is None):
+        if ft_full is None and MODELO_FT_FULL_PADRAO.is_file():
+            ft_full = MODELO_FT_FULL_PADRAO
+
+    if getattr(args, "modelo_yolo26_ocr_ft_full", None) or ft_legado or (todos_ft and ft_full is not None):
+        if "yolo26_ocr_ft_full" not in bracos_solicitados:
+            bracos_solicitados.append("yolo26_ocr_ft_full")
+    if getattr(args, "modelo_yolo26_ocr_ft_crop", None) or ft_legado or (todos_ft and ft_crop is not None):
+        if "yolo26_ocr_ft_crop" not in bracos_solicitados:
+            bracos_solicitados.append("yolo26_ocr_ft_crop")
 
     catalogo: dict[str, dict[str, Any]] = {
         "baseline_m_n_m_m": {
@@ -1094,15 +1111,15 @@ def _montar_especificacoes_bracos(args: argparse.Namespace) -> list[dict[str, An
         },
         "yolo26_ocr_ft_full": {
             "tipo": "yolo26_ocr",
-            "descricao": "YOLO26-OCR fine-tuned + PP-OCRv6 na imagem inteira",
+            "descricao": "YOLO26-OCR fine-tuned (veiculo_placa_inteira) + PP-OCRv6 na imagem inteira",
             "modo": "full",
-            "modelo_text": args.modelo_yolo26_ocr_ft,
+            "modelo_text": ft_full,
         },
         "yolo26_ocr_ft_crop": {
             "tipo": "yolo26_ocr",
-            "descricao": "Detector Nano + pré-processamento + YOLO26-OCR fine-tuned no crop",
+            "descricao": "Detector Nano + pré-processamento + YOLO26-OCR fine-tuned (crops_linha_placa) no crop",
             "modo": "crop",
-            "modelo_text": args.modelo_yolo26_ocr_ft,
+            "modelo_text": ft_crop,
         },
     }
 
@@ -1113,7 +1130,8 @@ def _montar_especificacoes_bracos(args: argparse.Namespace) -> list[dict[str, An
         spec = dict(catalogo[nome])
         spec["braco"] = nome
         if spec["tipo"] == "yolo26_ocr" and not spec["modelo_text"]:
-            raise ValueError(f"Braço '{nome}' exige --modelo-yolo26-ocr-ft.")
+            flag_dica = "--modelo-yolo26-ocr-ft-crop" if spec["modo"] == "crop" else "--modelo-yolo26-ocr-ft-full"
+            raise ValueError(f"Braço '{nome}' exige {flag_dica} (ou --modelo-yolo26-ocr-ft).")
         especificacoes.append(spec)
     return especificacoes
 
@@ -1144,7 +1162,24 @@ def main() -> None:
         "--modelo-yolo26-ocr-ft",
         type=Path,
         default=None,
-        help="Peso YOLO26-Text após fine-tuning no Colab; ativa yolo26_ocr_ft_full e yolo26_ocr_ft_crop.",
+        help="Peso único YOLO26-Text fine-tuned (legado; aplica em yolo26_ocr_ft_full e yolo26_ocr_ft_crop).",
+    )
+    parser.add_argument(
+        "--modelo-yolo26-ocr-ft-crop",
+        type=Path,
+        default=None,
+        help="Peso YOLO26-Text fine-tuned em crops_linha_placa; ativa yolo26_ocr_ft_crop.",
+    )
+    parser.add_argument(
+        "--modelo-yolo26-ocr-ft-full",
+        type=Path,
+        default=None,
+        help="Peso YOLO26-Text fine-tuned em veiculo_placa_inteira; ativa yolo26_ocr_ft_full.",
+    )
+    parser.add_argument(
+        "--todos-ft-disponiveis",
+        action="store_true",
+        help="Ativa automaticamente os braços fine-tuned cujos pesos padrão existam em Models/YOLO26_OCR/.",
     )
     parser.add_argument(
         "--detector-crop",
@@ -1242,6 +1277,22 @@ def main() -> None:
             "modelo_yolo26_ocr": str(args.modelo_yolo26_ocr),
             "modelo_rec_onnx": str(args.modelo_rec_onnx),
             "modelo_yolo26_ocr_ft": str(args.modelo_yolo26_ocr_ft) if args.modelo_yolo26_ocr_ft else None,
+            "modelo_yolo26_ocr_ft_crop": (
+                str(args.modelo_yolo26_ocr_ft_crop)
+                if args.modelo_yolo26_ocr_ft_crop
+                else next(
+                    (str(s["modelo_text"]) for s in especificacoes if s["braco"] == "yolo26_ocr_ft_crop"),
+                    None,
+                )
+            ),
+            "modelo_yolo26_ocr_ft_full": (
+                str(args.modelo_yolo26_ocr_ft_full)
+                if args.modelo_yolo26_ocr_ft_full
+                else next(
+                    (str(s["modelo_text"]) for s in especificacoes if s["braco"] == "yolo26_ocr_ft_full"),
+                    None,
+                )
+            ),
             "detector_crop": str(args.detector_crop),
             "imgsz_yolo26_ocr": args.imgsz_yolo26_ocr,
             "device": args.device,

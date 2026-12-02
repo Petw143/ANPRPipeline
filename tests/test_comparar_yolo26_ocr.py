@@ -6,6 +6,7 @@ from unittest.mock import patch
 import numpy as np
 
 from Benchmark.experimentos.comparar_yolo26_ocr import (
+    _montar_especificacoes_bracos,
     calcular_acuracia_posicional,
     calcular_cer,
     decodificar_ctc_logits,
@@ -95,6 +96,39 @@ class CompararYOLO26OCRTests(unittest.TestCase):
             sys,
             "argv",
             ["comparar_yolo26_ocr.py", "--dry-run", "--limite", "5"],
+        ):
+            main()
+
+    def test_montar_especificacoes_bracos_com_pesos_ft_crop_e_full_separados(self):
+        from argparse import Namespace
+
+        args = Namespace(
+            bracos=["baseline_m_n_m_m"],
+            modelo_yolo26_ocr=Path("puro.pt"),
+            modelo_yolo26_ocr_ft=None,
+            modelo_yolo26_ocr_ft_crop=Path("ft_crop.pt"),
+            modelo_yolo26_ocr_ft_full=Path("ft_full.pt"),
+            todos_ft_disponiveis=False,
+        )
+        specs = _montar_especificacoes_bracos(args)
+        por_nome = {s["braco"]: s for s in specs}
+        self.assertEqual(set(por_nome), {"baseline_m_n_m_m", "yolo26_ocr_ft_full", "yolo26_ocr_ft_crop"})
+        self.assertEqual(por_nome["yolo26_ocr_ft_crop"]["modelo_text"], Path("ft_crop.pt"))
+        self.assertEqual(por_nome["yolo26_ocr_ft_full"]["modelo_text"], Path("ft_full.pt"))
+
+        with patch.object(
+            sys,
+            "argv",
+            [
+                "comparar_yolo26_ocr.py",
+                "--modelo-yolo26-ocr-ft-crop",
+                "Models/YOLO26_OCR/yolo26_text_ft_best.pt",
+                "--modelo-yolo26-ocr-ft-full",
+                "Models/YOLO26_OCR/yolo26_text_ft_best_veiculo_placa_inteira.pt",
+                "--dry-run",
+                "--limite",
+                "5",
+            ],
         ):
             main()
 
