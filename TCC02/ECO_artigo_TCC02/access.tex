@@ -1,0 +1,205 @@
+\documentclass{ieeeaccess}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{url}
+
+\renewcommand{\tablename}{TABELA}
+\renewcommand{\thetable}{\Roman{table}}
+\renewcommand{\figurename}{FIGURA}
+\renewcommand{\refname}{REFERÊNCIAS}
+\renewcommand\citepunct{], [}
+\renewcommand\citedash{]--[}
+\graphicspath{{imagens_pt/}}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\begin{document}
+\history{Graduação em Engenharia de Computação}
+\doi{Trabalho de Conclusão de Curso.}
+\dataDaDefesa{xx{\slash}xx{\slash}2026}
+\title{Um Pipeline Hierárquico Sensível ao Contexto para Reconhecimento Automático de Placas Veiculares}
+\author{\uppercase{Pedro H. S. Barbosa},                                         %primeiro autor
+        \uppercase{Talles A. Morais},                                            %segundo autor
+        %\uppercase{Mateus R. Cruz},                                             %coautor ACDSA (opcional no TCC)
+        %\uppercase{Tales C. Pimenta},                                           %coautor ACDSA (opcional no TCC)
+        \uppercase{João P. R. R. Leite} \IEEEmembership{Orientador},             %orientador
+        \uppercase{Eduardo H. Teixeira} \IEEEmembership{Coorientador}}           %coorientador
+
+\markboth
+{Graduação em Engenharia de Computação}
+{Graduação em Engenharia de Computação}
+
+%\corresp{Corresponding author: Pedro H. S. Barbosa (e-mail: d2022013760@unifei.edu.br).}
+
+% ====================================================================
+% RESUMO (EM PORTUGUÊS) - 214 palavras, parágrafo único, sem siglas
+% (Observação: será revisado e atualizado na etapa final T6-12)
+% ====================================================================
+\begin{abstract}
+    O reconhecimento automático de placas veiculares permanece desafiador sob variações de ângulo de captura, escala, iluminação, desfoque de movimento e coexistência de diferentes padrões de identificação veicular. Este trabalho propõe um pipeline hierárquico sensível ao contexto para o reconhecimento automático de placas veiculares que combina validação espacial entre veículo e placa, correção geométrica condicional, classificação híbrida do padrão de placa, detecção especializada de caracteres e validação sintática restrita por gramática. A arquitetura introduz contexto geométrico antes do reconhecimento e restrições estruturais no estágio de saída para limitar a propagação de predições inconsistentes entre etapas sucessivas de processamento. O pipeline completo foi avaliado em um conjunto independente de 172 imagens, alcançando uma taxa de detecção e associação entre veículo e placa de 97,1\% e acurácia de classificação do tipo de placa de 96,4\%, com latência média de inferência de 142,50 milissegundos por imagem na configuração híbrida. O processamento restrito por gramática produziu 130 saídas estruturalmente válidas, das quais 115 corresponderam exatamente à referência real, resultando em uma taxa de acerto exato de 88,5\% entre as sequências aceitas. Sob o critério estrito de ponta a ponta, o sistema atingiu 66,9\% de acurácia. Os resultados identificam o reconhecimento de caracteres como o principal gargalo remanescente e confirmam a eficácia do uso de contexto geométrico e estrutural.
+\end{abstract}
+
+\begin{keywords}
+    Detecção de placas, pipeline hierárquico, reconhecimento automático de placas veiculares, validação restrita por gramática.
+\end{keywords}
+
+% ====================================================================
+% ABSTRACT (EM INGLÊS) - será atualizado e habilitado na etapa final T6-12
+% ====================================================================
+% \begin{abstract}
+%     Automatic license plate recognition remains challenging under variations in viewing angle, scale, illumination, motion blur, and the coexistence of different vehicle identification standards. ...
+% \end{abstract}
+%
+% \begin{keywords}
+%     Automatic license plate recognition, grammar-constrained validation, hierarchical pipeline, plate detection.
+% \end{keywords}
+
+\titlepgskip=-15pt
+
+\maketitle
+
+\section{Introdução}
+\label{sec:introduction}
+\PARstart{O}{ reconhecimento} automático de placas veiculares (ALPR, do inglês \emph{Automatic License Plate Recognition}) constitui um componente essencial de sistemas inteligentes de transporte, oferecendo suporte a aplicações como monitoramento de tráfego, fiscalização de trânsito, segurança pública e identificação automatizada de veículos \cite{10050395}. Apesar dos avanços expressivos proporcionados por arquiteturas baseadas em aprendizado profundo para detecção de objetos e leitura óptica, sistemas de ALPR permanecem sujeitos a degradações severas de desempenho sob variações de ângulo de visualização, escala, desfoque de movimento, condições adversas de iluminação e baixa resolução espacial da placa, fatores que afetam diretamente tanto a localização da região de interesse quanto o reconhecimento individual dos caracteres \cite{10368088,10457971}.
+
+Estudos recentes têm investigado detectores de veículos e placas baseados na família de arquiteturas \emph{You Only Look Once} (YOLO), motores generalistas de reconhecimento óptico de caracteres (OCR, do inglês \emph{Optical Character Recognition}) e modelos especializados voltados a diferentes etapas do processo de leitura \cite{afonso_key,chung2024,srinivasan_key,fakhrurroja_key,naureen2023}. Contudo, o ALPR configura-se intrinsecamente como um problema de reconhecimento composto: erros introduzidos durante a associação espacial entre veículo e placa, a normalização geométrica de perspectiva, a identificação do padrão da placa ou a detecção dos caracteres propagam-se ao longo dos estágios subsequentes e invalidam a sequência alfanumérica predita ao final do fluxo \cite{10368088}. Esse problema torna-se ainda mais complexo no cenário brasileiro devido à coexistência do padrão legado do Registro Nacional de Veículos Automotores (RENAVAM) e do padrão Mercosul, os quais apresentam estruturas alfanuméricas, tipografias, arranjos espaciais e características cromáticas distintas \cite{9046091}.
+
+Estratégias de decisão hierárquica são capazes de reduzir a complexidade de problemas de visão computacional ao decompor uma tarefa ampla em decisões sucessivas e especializadas. Essa abordagem demonstrou vantagens em outros domínios de classificação envolvendo categorias visualmente similares \cite{teixeira2025hierarchical}, o que motiva sua exploração em sistemas de ALPR, nos quais múltiplas decisões contextuais precisam ser resolvidas antes que uma cadeia de caracteres confiável possa ser obtida.
+
+Com base nessa premissa, este trabalho investiga a hipótese de que a introdução explícita de contexto geométrico e estrutural entre estágios especializados de reconhecimento reduz a propagação de erros e amplia a confiabilidade global do sistema de ALPR. O pipeline hierárquico sensível ao contexto proposto valida as detecções conjuntas de veículos e placas por meio de sua relação geométrica espacial, aplica retificação condicional de perspectiva apenas quando a inclinação estimada justifica a transformação homográfica, classifica o padrão da placa combinando uma heurística determinística no espaço de cor matiz, saturação e valor (HSV, do inglês \emph{Hue, Saturation, Value}) com um classificador de \emph{fallback} baseado no YOLO26, direciona cada recorte ao reconhecedor especializado de caracteres correspondente e restringe a sequência resultante por meio da gramática esperada para cada padrão utilizando expressões regulares (Regex).
+
+As principais contribuições deste trabalho são:
+\begin{itemize}
+    \item uma arquitetura hierárquica de ALPR sensível ao contexto que integra validação de consistência espacial entre veículo e placa, retificação geométrica condicional, roteamento híbrido por padrão de placa e reconhecimento especializado de caracteres baseado na arquitetura YOLO26;
+    \item um mecanismo de correção e validação restrito por gramática que explora a estrutura posicional das placas brasileiras nos padrões legado e Mercosul para identificar e corrigir predições ambíguas de caracteres; e
+    \item uma avaliação experimental de ponta a ponta da arquitetura proposta sob condições desafiadoras de imagem, analisando o comportamento de seus estágios intermediários, o compromisso entre acurácia e latência de inferência em diferentes escalas de modelo e o impacto de cada etapa na predição final da placa.
+\end{itemize}
+
+O restante deste trabalho está organizado em conformidade com a estrutura padronizada da instituição. A Seção~II apresenta a Revisão Bibliográfica sobre detecção de placas, reconhecimento de caracteres e pipelines multiestágio. A Seção~III descreve a Metodologia, detalhando os estágios que compõem o pipeline proposto e o protocolo experimental adotado. A Seção~IV apresenta os Resultados e Discussão referentes à avaliação das escalas de modelos, análise de latência computacional e desempenho integrado de ponta a ponta. Por fim, a Seção~V sintetiza a Conclusão do estudo e as direções para trabalhos futuros, seguida pela seção de Agradecimentos.
+
+% ====================================================================
+% SEÇÃO II — REVISÃO BIBLIOGRÁFICA
+% ====================================================================
+\section{Revisão Bibliográfica}
+\label{sec:related_work}
+
+\subsection{Detecção de Veículos, Placas e Reconhecimento Óptico de Caracteres em Sistemas Inteligentes de Transporte}
+O emprego de redes neurais profundas transformou o desempenho dos módulos de localização veicular em sistemas inteligentes de transporte (ITS, do inglês \emph{Intelligent Transportation Systems}), especialmente diante de variações de iluminação, escala, desfoque de movimento e oclusão parcial \cite{10368088,10457971}. No contexto da detecção conjunta de veículos e placas baseada em arquiteturas de estágio único, Afonso \emph{et al.} \cite{afonso_key} compararam variantes das famílias YOLOv5 e YOLOv8, observando que detectores treinados apenas sobre a região da placa tendem a produzir falsos positivos em letreiros, logotipos e faixas reflexivas quando a relação espacial com o veículo não é verificada explicitamente. Para mitigar degradações causadas por ângulos oblíquos e iluminação irregular, Chung \emph{et al.} \cite{chung2024} incorporaram o módulo de atenção livre de parâmetros \emph{Simple, Parameter-Free Attention Module} (SimAM) ao detector YOLO-SLD, enquanto Srinivasan \emph{et al.} \cite{srinivasan_key} combinaram convoluções deformáveis com blocos \emph{Squeeze-and-Excitation} sobre o YOLOv8 para ampliar a sensibilidade geométrica a placas inclinadas.
+
+Em direção complementar, arquiteturas unificadas de detecção e correção geométrica têm buscado maior robustez fora do domínio frontal controlado. Ding \emph{et al.} \cite{10227746} propuseram um detector contrastivo de ponta a ponta para separar placas verdadeiras de regiões de fundo texturizadas em cenas urbanas complexas. Lin \emph{et al.} \cite{10368088} empregaram segmentação de instâncias em imagens de câmeras grande-angulares para localizar múltiplas placas simultaneamente e estimar seus contornos para correção de perspectiva. Já Gao, Mu e Xu \cite{10457971} formularam uma arquitetura unificada capaz de adaptar a detecção e o reconhecimento de placas a cenários com requisitos variáveis de resolução, evidenciando o impacto direto da qualidade espacial do recorte sobre a acurácia final de leitura.
+
+Após a localização da placa, a literatura divide-se entre o uso de motores generalistas de OCR e o treinamento de reconhecedores especializados para o domínio veicular. Fakhrurroja \emph{et al.} \cite{fakhrurroja_key} acoplaram o detector YOLOv8 ao motor Tesseract (Pytesseract) em capturas aéreas obtidas por veículo aéreo não tripulado, registrando elevada taxa de localização da placa, mas acentuada queda de leitura quando havia desfoque de movimento ou variação tipográfica. Limitações semelhantes em termos de sensibilidade a ruído, baixo contraste e fontes padronizadas de veículos foram relatadas em abordagens baseadas no EasyOCR combinadas a detectores YOLOv7x e YOLOv8 \cite{naureen2023,nalawati_key,dhyani_key}. Em uma comparação direta entre motores prontos para uso acoplados ao YOLOv8, Reddy \emph{et al.} \cite{reddy_key} confrontaram EasyOCR, PaddleOCR e Tesseract, reforçando que soluções generalistas exigem pré-processamento rigoroso ou ajuste fino para manter confiabilidade em placas veiculares. Em contraste, modelos especializados no domínio apresentam maior resiliência: Shi e Zhao \cite{shi_zhao_key} combinaram um detector YOLOv5 aprimorado com uma rede baseada em unidade recorrente com portas (GRU, do inglês \emph{Gated Recurrent Unit}) e decodificação por classificação temporal conexionista (CTC, do inglês \emph{Connectionist Temporal Classification}), enquanto Gao \emph{et al.} \cite{10050395} propuseram o modelo GroupPlate para tratar múltiplas categorias de placas em uma única estrutura neural.
+
+\subsection{Pipelines Multiestágio e Reconhecimento de Placas Brasileiras}
+Sistemas modulares de ALPR decompõem o reconhecimento em estágios sequenciais e especializados, permitindo isolar fontes de erro entre localização, normalização da imagem e leitura dos caracteres. Sufiun \emph{et al.} \cite{sufiun2023} estruturaram detectores YOLOv4 e YOLOv5 distintos para localização de placas e reconhecimento de caracteres em placas bengalis, enquanto Chopade \emph{et al.} \cite{chopade_key} integraram YOLOv8 e ResNet-50 para refinar a classificação dos símbolos extraídos. De modo análogo, Amin \emph{et al.} \cite{amin_key} reconstruíram a sequência alfanumérica por ordenação horizontal das caixas delimitadoras detectadas por variantes leves do YOLOv8, e Mustafa e Karabatak \cite{mustafa_key} empregaram múltiplas redes profundas para analisar conjuntamente o modelo do veículo e sua placa. Embora eficaz, a decomposição sequencial permanece vulnerável à propagação de falhas entre estágios quando não há mecanismos explícitos de filtragem contextual. Estratégias de decisão hierárquica têm demonstrado ganho expressivo justamente ao restringir progressivamente o espaço de hipóteses em categorias visualmente próximas \cite{teixeira2025hierarchical}.
+
+No cenário brasileiro, a complexidade do reconhecimento multiestágio é amplificada pela coexistência de dois padrões oficiais distintos \cite{9046091}. O padrão legado RENAVAM adota fundo predominantemente cinza, caracteres escuros e estrutura alfanumérica fixa de três letras seguidas por quatro dígitos (\texttt{LLLNNNN}). Por sua vez, o padrão Mercosul, correspondente à Placa de Identificação Veicular (PIV), apresenta fundo branco, faixa superior azul característica e sequência posicional com alternância no quinto símbolo (\texttt{LLLNLNN}), além de família tipográfica própria. Como demonstrado por Ribeiro \emph{et al.} \cite{9046091}, a variabilidade entre os dois padrões e a escassez de amostras anotadas sob condições reais diversas frequentemente induzem erros posicionais entre pares visualmente semelhantes, como \texttt{0}/\texttt{O}, \texttt{1}/\texttt{I}, \texttt{2}/\texttt{Z}, \texttt{5}/\texttt{S}, \texttt{6}/\texttt{G} e \texttt{8}/\texttt{B}.
+
+\begin{table*}[!t]
+\centering
+\caption{Comparação de Abordagens Representativas de ALPR e do Pipeline Proposto}
+\label{tab:comparacao_literatura}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Método} &
+\textbf{Validação Espacial} &
+\textbf{Correção de} &
+\textbf{Roteamento de} &
+\textbf{Reconhecimento de} &
+\textbf{Validação} &
+\textbf{Otimização Embarcada /} \\
+&
+\textbf{Veículo--Placa} &
+\textbf{Perspectiva} &
+\textbf{Padrão} &
+\textbf{Caracteres} &
+\textbf{Sintática} &
+\textbf{Quantização (PTQ)} \\
+\midrule
+Fakhrurroja \emph{et al.} \cite{fakhrurroja_key} &
+NR & NR & Não & OCR generalista (Pytesseract) & Não & Não \\
+Shi e Zhao \cite{shi_zhao_key} &
+NR & Implícita (aprendida) & Não & GRU--CTC especializado & Decodificação sequencial & Não \\
+Sufiun \emph{et al.} \cite{sufiun2023} &
+NR & NR & Não & Baseado em YOLO & Não & Não \\
+Amin \emph{et al.} \cite{amin_key} &
+NR & NR & Não & Baseado em YOLO & Ordenação horizontal & Parcial (pesos leves) \\
+Lin \emph{et al.} \cite{10368088} &
+NR & Explícita (segmentação) & Não & Classificador dedicado & Não & Não \\
+Gao, Mu e Xu \cite{10457971} &
+NR & Implícita & Multicategoria & Unificado multirresolução & Decodificação sequencial & Não \\
+\textbf{Proposto (este trabalho)} &
+\textbf{Explícita (geométrica)} &
+\textbf{Condicional (homografia)} &
+\textbf{Híbrido (HSV + YOLO26)} &
+\textbf{Especializado por padrão} &
+\textbf{Gramatical (Regex)} &
+\textbf{Zero-I/O, Pareto, ONNX/INT8} \\
+\bottomrule
+\multicolumn{7}{l}{\footnotesize NR: não reportado explicitamente no trabalho original.}
+\end{tabular}%
+}
+\end{table*}
+
+Apesar dos avanços descritos, poucos trabalhos integram, em uma arquitetura única voltada ao contexto brasileiro, validação geométrica de pertencimento entre veículo e placa antes do recorte, correção condicional de perspectiva com ampliação espacial controlada, roteamento híbrido por padrão visual, reconhecedores especializados por padrão, pós-processamento sintático posicional e otimização sistemática para execução em borda. A Tabela~\ref{tab:comparacao_literatura} sintetiza o posicionamento das principais abordagens da literatura frente ao pipeline proposto neste trabalho.
+
+\subsection{Otimização de Redes Neurais para Dispositivos Embarcados}
+A implantação de pipelines multiestágio de ALPR em plataformas embarcadas de borda --- como NVIDIA Jetson Orin Nano e Raspberry Pi 5 --- impõe restrições severas de memória de acesso aleatório (RAM, do inglês \emph{Random Access Memory}), memória de vídeo compartilhada (VRAM), largura de banda de memória, dissipação térmica e orçamento de latência por quadro. Em arquiteturas compostas por múltiplos modelos sequenciais, o custo computacional não decorre apenas da multiplicação de matrizes nas camadas convolucionais: operações periféricas em CPU e sistema de arquivos, incluindo gravação intermediária de recortes em disco, redimensionamento excessivo de regiões de interesse, carregamento simultâneo de redes ociosas e serialização repetitiva em formato \emph{JavaScript Object Notation} (JSON) entre estágios, introduzem sobrecargas significativas de latência e memória que precisam ser eliminadas antes da otimização das redes neurais.
+
+Para ajustar o compromisso entre acurácia, tamanho dos pesos e taxa de quadros por segundo (FPS, do inglês \emph{Frames Per Second}), estudos voltados à computação em borda exploram a combinação de escalas compactas de arquitetura (como variantes Nano e Small frente a Medium), redução seletiva da resolução de entrada por estágio e análise empírica por Fronteira de Pareto considerando métricas de cauda da distribuição de latência, como os percentis $p_{50}$, $p_{95}$ e $p_{99}$. Em paralelo, o carregamento sob demanda (\emph{lazy loading}) dos modelos especializados evita manter em memória redes que não serão acionadas para o padrão de placa classificado naquele quadro.
+
+No nível de compilação e aceleração de inferência, a conversão de pesos originais para formatos portáveis e específicos de hardware --- tais como \emph{Open Neural Network Exchange} (ONNX) em CPU, NCNN em processadores baseados na arquitetura ARM (do inglês \emph{Advanced RISC Machine}) como o Raspberry Pi 5 e TensorRT em unidades de processamento gráfico (GPU, do inglês \emph{Graphics Processing Unit}) embarcadas --- permite explorar grafos fundidos e menor precisão numérica. A quantização pós-treinamento (PTQ, do inglês \emph{Post-Training Quantization}) para ponto flutuante de 16 bits (FP16) e inteiros de 8 bits (INT8) reduz expressivamente a pegada em disco e o tráfego de memória; contudo, detectores baseados em YOLO apresentam alta sensibilidade numérica na cabeça de regressão de caixas delimitadoras e nos tensores de saída após o pós-processamento acoplado (\emph{end-to-end}). Assim, a preservação de nós críticos de saída em FP32 (quantização seletiva), aliada à escolha adequada do método de calibração (MinMax, Entropia ou Percentil) sobre amostras reais do domínio e à atenção a limitações de acumuladores de 16 bits em processadores x86 sem instruções vetoriais VNNI (\emph{Vector Neural Network Instructions}), torna-se decisiva para evitar degradação severa de acurácia. Por fim, o surgimento recente de soluções híbridas integradas de detecção de texto seguida de OCR sequencial (como a abordagem \texttt{YOLO26-OCR}) motiva a avaliação experimental controlada contra pipelines modulares especializados, examinando não apenas acurácia e latência, mas também portabilidade entre versões de interpretador Python, compatibilidade de exportação para ARM/NCNN e suscetibilidade a falsos positivos textuais fora da região da placa.% TODO(T6-12): vincular novas citações (YOLO26, ONNX Runtime, NCNN, TensorRT, PaddleOCR) após descomentar referencias.bib
+
+% ====================================================================
+% SEÇÃO III — METODOLOGIA (Esqueleto a ser preenchido em T6-06 e T6-07)
+% ====================================================================
+\section{Metodologia}
+\label{sec:methodology}
+% Subseções planejadas: III-A Visão Geral do Pipeline; III-B Detecção e Validação Espacial;
+% III-C Recorte, Perspectiva e Upscaling; III-D Classificação Híbrida HSV + YOLO26;
+% III-E OCR Especializado e Regex; III-F Datasets, Transfer Learning e Hold-Out;
+% III-G Otimizações Embarcadas; III-H Protocolo de Benchmark e Repositório GitHub.
+A metodologia completa do pipeline modular, a caracterização detalhada dos conjuntos de dados, as otimizações embarcadas e o protocolo experimental serão descritos nas subseções seguintes durante a sequência de desenvolvimento deste manuscrito.
+
+% ====================================================================
+% SEÇÃO IV — RESULTADOS E DISCUSSÃO (Esqueleto a ser preenchido em T6-08 a T6-10)
+% ====================================================================
+\section{Resultados e Discussão}
+\label{sec:results}
+% Subseções planejadas: IV-A Modelos Individuais e Latência em GPU; IV-B Desempenho E2E;
+% IV-C Ponto Ótimo do Limiar HSV; IV-D Ablação imgsz e Fronteira de Pareto;
+% IV-E Quantização PTQ (FP16/INT8 Seletivo); IV-F Pipeline vs. YOLO26-OCR;
+% IV-G Recomendações Embarcadas, Limitações e Trabalhos Futuros (incl. K-Fold).
+Os resultados experimentais em GPU, no conjunto independente de 172 imagens, na ablação de resolução, na quantização PTQ e no comparativo com YOLO26-OCR serão consolidados após a conclusão dos experimentos pendentes.
+
+\section{Conclusão}
+\label{sec:conclusion}
+Este trabalho apresentou um pipeline hierárquico sensível ao contexto para o reconhecimento automático de placas veiculares (ALPR) baseado na família de modelos YOLO26, integrando validação geométrica espacial entre veículo e placa, retificação condicional de perspectiva, classificação híbrida do padrão da placa com heurística no espaço de cor matiz, saturação e valor (HSV) e \emph{fallback} neural, reconhecimento especializado de caracteres e validação sintática restrita por gramática via expressões regulares (Regex). A decomposição modular com restrições contextuais entre estágios permitiu conter a propagação de predições inconsistentes ao longo do fluxo de inferência sem comprometer a viabilidade temporal da arquitetura.
+
+Na avaliação experimental conduzida sobre um conjunto independente de 172 imagens, a arquitetura obteve 97,1\% de taxa de detecção e associação espacial entre veículo e placa e 96,4\% de acurácia condicional na classificação entre os padrões legado e Mercosul, sem aceitar associações fora da região do veículo. A combinação híbrida de classificação reduziu a latência média de ponta a ponta em 5,39\% na configuração final mista (M-N-M-M), alcançando 142,50~ms por imagem frente a 150,61~ms da variante baseada exclusivamente em aprendizado profundo. Após o pós-processamento restrito por gramática, 130 das 167 placas detectadas atenderam ao formato estrutural esperado --- incluindo 11 sequências recuperadas por correção posicional --- das quais 115 corresponderam exatamente à referência real (88,5\% de acerto exato entre as sequências aceitas), resultando em 66,9\% de acurácia sob o critério estrito de ponta a ponta.
+
+A diferença observada entre a robustez dos estágios iniciais de localização e classificação e a taxa final de leitura exata evidencia que o reconhecimento individual de caracteres permanece como o principal gargalo do sistema, sobretudo em imagens com baixa resolução, desfoque de movimento ou ângulos oblíquos severos. Embora os resultados confirmem que a introdução de contexto geométrico e restrições gramaticais limita a emissão de leituras estruturalmente inválidas, a avaliação integrada realizada não isola a contribuição individual de cada mecanismo.
+
+Como trabalhos futuros, prevê-se a realização de estudos de ablação por componente para quantificar o impacto isolado da validação espacial, da retificação condicional, do roteamento híbrido e da correção gramatical, bem como o aprimoramento da etapa de reconhecimento de caracteres sob condições adversas de captura e a extensão da avaliação para placas de motocicletas em duas linhas e outros padrões veiculares. Além disso, o avanço para técnicas de otimização de inferência --- incluindo quantização nos formatos FP16 e INT8, poda estruturada (\emph{pruning}) e aceleração via TensorRT --- viabilizará testes comparativos em dispositivos embarcados de borda, como Jetson Orin Nano e Raspberry Pi 5, bem como ensaios operacionais integrados a veículos aéreos não tripulados.
+
+%\appendices
+%Appendixes, if needed, appear before the acknowledgment.
+
+\section*{Agradecimentos}
+P. H. S. Barbosa e T. A. Morais agradecem à Universidade Federal de Itajubá (UNIFEI) pela formação acadêmica e pelo suporte institucional ao longo da graduação e do desenvolvimento deste trabalho de conclusão de curso. Expressam também especial agradecimento ao orientador, Prof. Dr. João Paulo Reus Rodrigues Leite, e ao coorientador, Prof. Dr. Eduardo Henrique Teixeira, pela orientação contínua, pelas discussões técnicas e pelo acompanhamento crítico durante todas as etapas da pesquisa.
+
+\bibliographystyle{IEEEtran}
+\bibliography{referencias}
+
+\EOD
+
+\end{document}

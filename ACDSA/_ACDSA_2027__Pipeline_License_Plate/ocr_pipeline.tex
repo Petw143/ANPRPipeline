@@ -1,0 +1,599 @@
+
+\documentclass[conference]{IEEEtran}
+ 
+\makeatletter
+\def\ps@IEEEtitlepagestyle{%
+  \def\@oddfoot{\mycopyrightnotice}%
+  \def\@evenfoot{}%
+}
+\def\mycopyrightnotice{%
+  {\footnotesize XXX-X-XXXX-XXXX-X/XX/\$XX.00~\copyright~20XX IEEE\hfill}% <--- Change here
+  \gdef\mycopyrightnotice{}
+}
+\makeatother
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{silence}
+\WarningFilter{fixltx2e}{fixltx2e is not required}
+\WarningFilter{caption}{Unknown document class}
+\usepackage{dblfloatfix}
+\usepackage{xcolor}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\usepackage{eso-pic}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{adjustbox}
+\usepackage{tabularx} 
+\usepackage{booktabs} 
+\usepackage{url}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{newtxtext,newtxmath}
+\usepackage{comment}
+
+\IEEEoverridecommandlockouts
+
+\newcommand\AtPageUpperMyright[1]{\AtPageUpperLeft{%
+ \put(\LenToUnit{0.17\paperwidth},\LenToUnit{-2cm}){%
+     \parbox{0.9\textwidth}{\raggedleft\fontsize{8}{11}\selectfont #1}}%
+ }}%
+\newcommand{\conf}[1]{%
+\AddToShipoutPictureBG*{%
+\AtPageUpperMyright{#1}
+}
+}    
+    
+\begin{document}
+\title{\vspace*{1cm} A Context-Aware Hierarchical Pipeline for Automatic License Plate Recognition}
+
+\author{%
+\small
+\begin{tabular}{ccc}
+\shortstack{
+Pedro Henrique dos Santos Barbosa\\
+\textit{Federal University of Itajubá}\\
+Itajubá, Brazil\\
+d2022013760@unifei.edu.br}
+&
+\shortstack{
+Talles Alves de Morais\\
+\textit{Federal University of Itajubá}\\
+Itajubá, Brazil\\
+d2022009660@unifei.edu.br}
+&
+\shortstack{
+Mateus Raimundo da Cruz\\
+\textit{Federal University of Itajubá}\\
+Itajubá, Brazil\\
+d2020103671@unifei.edu.br}
+\end{tabular}\\[1ex]
+\begin{tabular}{ccc}
+\shortstack{
+Tales Cleber Pimenta\\
+\textit{Federal University of Itajubá}\\
+Itajubá, Brazil\\
+tales@unifei.edu.br}
+&
+\shortstack{
+João Paulo Reus Rodrigues Leite\\
+\textit{Federal University of Itajubá}\\
+Itajubá, Brazil\\
+joaopaulo@unifei.edu.br}
+&
+\shortstack{
+Eduardo Henrique Teixeira\\
+\textit{Fed. Univ. of Itajubá}, Itajubá, Brazil\\
+\textit{Fed. Inst. of Triângulo Mineiro}, Paracatu, Brazil\\
+d2020101532@unifei.edu.br}
+\end{tabular}
+}
+
+\maketitle
+\conf{\textit{  Proc. of International Conference on Artificial Intelligence, Computer, Data Sciences and Applications (ACDSA 2027) \\ 
+2-4 February 2027, Rio de Janeiro-Brazil}}
+
+\begin{abstract}
+Automatic License Plate Recognition (ALPR) remains challenging under variations in viewing angle, scale, illumination, motion blur, and the coexistence of different plate standards. This work proposes a context-aware hierarchical ALPR pipeline that combines vehicle--plate spatial validation, conditional geometric correction, plate-standard classification, specialized character detection, and grammar-constrained correction and validation. The architecture introduces geometric context before recognition and structural constraints at the output stage to limit the propagation of inconsistent predictions across successive processing stages. The complete pipeline was evaluated on an independent set of 172 images, achieving a 97.1\% vehicle--plate detection and association rate and 96.4\% plate-type classification accuracy. Grammar-constrained processing produced 130 structurally valid outputs, of which 115 exactly matched the ground truth, corresponding to an 88.5\% exact-match rate among accepted sequences. Under the strict end-to-end criterion, the pipeline achieved 66.9\% accuracy. The results identify character recognition as the main remaining bottleneck and support the use of geometric and structural context in hierarchical ALPR.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Plate Detection, Automatic License Plate Recognition, Hierarchical Pipeline, Grammar-Constrained Validation.
+\end{IEEEkeywords}
+%,10227746
+\section{Introduction}
+
+Automatic License Plate Recognition (ALPR) is an important component of intelligent transportation systems, supporting applications such as traffic monitoring, law enforcement, and automated vehicle identification \cite{10050395}. Despite substantial advances in deep learning-based detection and recognition, ALPR remains challenging under variations in viewing angle, scale, motion blur, illumination, and plate resolution, which can affect both localization and character recognition \cite{10368088,10457971}.
+
+Recent studies have investigated YOLO-based vehicle and license plate detection, general-purpose OCR engines, and specialized recognition models for different stages of the ALPR process~\cite{afonso_key,chung2024,srinivasan_key,fakhrurroja_key,naureen2023}. However, ALPR is inherently a compound recognition problem: errors introduced during vehicle--plate association, geometric normalization, plate-standard identification, or character recognition may propagate through subsequent stages and invalidate the predicted plate string \cite{10368088}. This issue is further complicated in the Brazilian scenario by the coexistence of the legacy and Mercosur standards, which present different alphanumeric structures and visual characteristics \cite{9046091}.
+
+Hierarchical decision strategies can reduce the complexity of recognition problems by decomposing a broad task into successive specialized decisions. This strategy has also shown advantages in other computer-vision problems involving visually similar categories~\cite{teixeira2025hierarchical}, motivating its exploration in ALPR, where multiple contextual decisions must be resolved before a reliable plate string can be obtained.
+
+Based on this rationale, this work investigates the hypothesis that explicitly introducing geometric and structural context between specialized recognition stages can reduce error propagation and improve ALPR reliability. The proposed context-aware hierarchical pipeline validates vehicle and plate detections through their spatial relationship, conditionally applies geometric rectification, routes each plate standard to the appropriate specialized character recognizer, and constrains the resulting sequence by the expected plate grammar.
+
+The main contributions of this work are:
+\begin{itemize}
+    \item a context-aware hierarchical ALPR architecture integrating vehicle--plate spatial consistency, conditional geometric rectification, plate-standard routing, and specialized character recognition.
+    
+    \item a grammar-constrained correction and validation mechanism that exploits the positional structure of Brazilian legacy and Mercosur plates to identify and correct ambiguous character predictions.
+    
+    \item an end-to-end evaluation of the proposed architecture under challenging imaging conditions, assessing the behavior of its intermediate stages and their impact on the final plate prediction.
+    
+\end{itemize}
+
+The remainder of this paper is organized as follows. Section~II reviews related work. Section~III presents the proposed pipeline, Section~IV describes the experimental setup, Section~V discusses the results, and Section~VI concludes the paper.
+
+\section{Related Work}
+
+\subsection{Plate Detection and Recognition}
+
+Deep learning has substantially improved license plate detection under challenging acquisition conditions. Afonso et al.~\cite{afonso_key} evaluated YOLOv5 and YOLOv8 for vehicle--plate detection, noting false plate detections as a limitation when vehicle--plate relationships are not explicitly considered. Chung et al.~\cite{chung2024} and Srinivasan et al.~\cite{srinivasan_key} improved robustness to illumination, angular variation, and occlusion via SimAM attention and deformable convolutions with Squeeze-and-Excitation blocks, respectively.
+
+Following localization, ALPR systems generally employ either general-purpose OCR engines or specialized recognition models. Fakhrurroja et al.~\cite{fakhrurroja_key} combined YOLOv8 with Pytesseract, obtaining high detection performance but substantially lower character-recognition accuracy under motion blur and typographic variations. Similar limitations have been reported for EasyOCR-based approaches~\cite{naureen2023,nalawati_key}. Alternatively, Shi and Zhao~\cite{shi_zhao_key} employed a YOLO-based detector followed by GRU and CTC decoding, illustrating the benefits of recognition architectures specifically designed for license plate sequences.
+
+\subsection{Multi-stage ALPR Pipelines}
+
+Multi-stage ALPR systems decompose the task into specialized detection and recognition stages. Sufiun et al.~\cite{sufiun2023} and Chopade et al.~\cite{chopade_key} used separate YOLO-based detectors for vehicle/plate regions and character recognition. Amin et al.~\cite{amin_key} reconstructed plate strings via horizontal ordering of lightweight YOLO detections. Mustafa and Karabatak~\cite{mustafa_key} combined multiple deep-learning architectures for vehicle and plate analysis.
+
+Despite these advances, existing pipelines generally address localization, rectification, standard identification, character recognition, and output validation as separate problems. Fewer approaches explicitly integrate the spatial relationship between vehicles and plates, conditional geometric correction, plate-standard-dependent recognition, and structural validation of the resulting character sequence. The proposed method addresses these aspects within a single hierarchical pipeline, using geometric context before recognition and plate-format constraints after character detection. Table~\ref{tab:comparison} positions the proposed pipeline relative to these representative approaches.
+
+\begin{table*}[!t]
+\centering
+\caption{Comparison of representative ALPR approaches and the proposed pipeline. NR: not explicitly reported.}
+\label{tab:comparison}
+\renewcommand{\arraystretch}{1.12}
+\setlength{\tabcolsep}{5pt}
+
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Method} &
+\textbf{Vehicle--Plate} &
+\textbf{Perspective} &
+\textbf{Plate-Standard} &
+\textbf{Specialized Character} &
+\textbf{Structural / Syntax} \\
+&
+\textbf{Spatial Validation} &
+\textbf{Correction} &
+\textbf{Routing} &
+\textbf{Recognition} &
+\textbf{Validation} \\
+\midrule
+
+Fakhrurroja et al.~\cite{fakhrurroja_key}
+& NR & NR & No & General OCR & No \\
+
+Shi and Zhao~\cite{shi_zhao_key}
+& NR & Learned / implicit & No & GRU--CTC & Sequence decoding \\
+
+Sufiun et al.~\cite{sufiun2023}
+& NR & NR & No & YOLO-based & No \\
+
+Amin et al.~\cite{amin_key}
+& NR & NR & No & YOLO-based & Horizontal ordering \\
+
+\textbf{Proposed}
+& \textbf{Explicit}
+& \textbf{Conditional}
+& \textbf{HSV + YOLO fallback}
+& \textbf{Standard-specific}
+& \textbf{Grammar-constrained} \\
+
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Proposed Pipeline}
+
+The pipeline comprises vehicle and plate detection with spatial validation, plate-type classification, specialized character recognition, and grammar-constrained validation. Geometric context constrains detections before recognition, while structural context constrains the final string (Fig.~\ref{fig:pipeline_diagram_drawio}).
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[
+        width=1\columnwidth,
+        trim=0.5cm 0.5cm 0.5cm 0.4cm,
+        clip
+    ]{images/pipeline_diagram_drawio.pdf}
+    \caption{Overview of the proposed hierarchical ALPR pipeline.}
+    \label{fig:pipeline_diagram_drawio}
+\end{figure}
+
+YOLO26 models are employed for vehicle and plate detection, plate-type classification, and specialized character detection, with model-scale selection detailed in Section~V-A.
+
+\subsection{Vehicle and Plate Detection}
+
+A single YOLO26 model jointly detects vehicles and plates. Because joint detection does not guarantee ownership, each vehicle--plate pair receives the geometric compatibility score
+
+\begin{equation}
+S_{\mathrm{geom}} =
+0.55 S_{\mathrm{overlap}} +
+0.30 S_{\mathrm{dist}} +
+0.15 I_{\mathrm{inc}},
+\label{eq:geometric_score}
+\end{equation}
+
+where $S_{\mathrm{overlap}}$ is the vehicle--plate intersection divided by plate area, capped at 1.0. For $S_{\mathrm{dist}}=1-d/D$, $d$ is the centroid distance and $D$ the expanded vehicle-box diagonal. $I_{\mathrm{inc}}$ indicates whether the plate centroid lies inside this box.
+
+Detection confidence is incorporated into the association score as
+
+\begin{equation}
+S_{\mathrm{final}} =
+S_{\mathrm{geom}} +
+0.01 C_{\mathrm{car}} +
+0.01 C_{\mathrm{plate}},
+\label{eq:final_score}
+\end{equation}
+
+where $C_{\mathrm{car}}$ and $C_{\mathrm{plate}}$ are detection confidences. Pairs with $S_{\mathrm{final}}<\tau$ ($\tau=0.35$) are discarded, enforcing spatial consistency before recognition. Fig.~\ref{fig:spatial_validation} shows one example.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.88\columnwidth]{images/spatial_validation_refined.pdf}
+
+    \vspace{0.5em}
+
+    \resizebox{0.88\columnwidth}{!}{%
+    \begin{tabular}{lc}
+    \toprule
+    \textbf{Component} & \textbf{Value} \\
+    \midrule
+    Plate-overlap score ($S_{\mathrm{overlap}}$) & 1.000 \\
+    Center-distance score ($S_{\mathrm{dist}}$) & 0.834 \\
+    Centroid inside vehicle ($I_{\mathrm{inc}}$) & True (1.0) \\
+    \midrule
+    Weighted geometry score ($S_{\mathrm{geom}}$) & 0.950 \\
+    Confidence bonus & 0.019 \\
+    \midrule
+    \textbf{Final score} ($S_{\mathrm{final}}$) & \textbf{0.969} \\
+    Accept threshold ($\tau$) & 0.350 \\
+    \bottomrule
+    \end{tabular}%
+    }
+
+    \caption{Example of the vehicle--plate spatial validation procedure.}
+    \label{fig:spatial_validation}
+\end{figure}
+
+After spatial validation, Canny edges and the probabilistic Hough transform estimate plate inclination. Crops below $3^\circ$ remain unchanged. Otherwise, adaptive thresholding and contours estimate a four-point boundary for rectification. A minimum-area rectangle serves as fallback. If both estimates fail, the original crop is retained (Fig.~\ref{fig:perspective_flowchart}).
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[
+        width=1.0\columnwidth,
+        trim=0.65cm 0.5cm 0.65cm 0.5cm,
+        clip
+    ]{images/perspective_correction_flowchart.pdf}
+    \caption{Conditional geometric correction of the detected plate region.}
+    \label{fig:perspective_flowchart}
+\end{figure}
+
+Small or low-confidence crops are enhanced by proportional upscaling, unsharp masking, Contrast Limited Adaptive Histogram Equalization (CLAHE), and bilateral filtering before plate-type classification.
+
+\subsection{Plate Type Classification}
+
+Plate type is determined in two stages. An HSV heuristic first detects the Mercosur blue stripe and derives confidence from the proportion of blue pixels. Predictions at or above $0.80$ are accepted.
+
+Below this threshold, a YOLO26 classifier distinguishes the standards from learned features. This fallback retains the speed of color classification for clear stripes and handles ambiguous cases. Shadows, dirt, reflections, and overexposure can reduce HSV reliability. 
+
+\subsection{Specialized Character Detection}
+
+The classified crop is routed to a YOLO26 character detector specialized for Mercosur or legacy Brazilian plates. Each detector returns character classes and coordinates, accounting for the standards' different structures and visual features.
+
+\subsection{Grammar-Constrained Correction and Validation}
+
+Character detections are ordered from left to right according to their spatial coordinates to reconstruct the plate sequence. The resulting string is then processed according to the alphanumeric structure expected for the identified plate standard.
+
+At positions restricted to letters or digits, ambiguous predictions are corrected using predefined visual correspondences. The implemented mappings are
+$0 \leftrightarrow \mathrm{O}$,
+$1 \leftrightarrow \mathrm{I}$,
+$2 \leftrightarrow \mathrm{Z}$,
+$4 \leftrightarrow \mathrm{A}$,
+$5 \leftrightarrow \mathrm{S}$,
+$6 \leftrightarrow \mathrm{G}$,
+$7 \leftrightarrow \mathrm{T}$, and
+$8 \leftrightarrow \mathrm{B}$.
+Corrections are applied only when required by the expected character type at each position.
+
+The corrected sequence is validated against
+\texttt{[A-Z]\{3\}\textbackslash d[A-Z]\textbackslash d\{2\}}
+for Mercosur plates and
+\texttt{[A-Z]\{3\}\textbackslash d\{4\}}
+for the legacy Brazilian standard. Sequences that remain inconsistent with the corresponding format are rejected. Fig.~\ref{fig:regex_example} illustrates the complete correction and validation process.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\columnwidth, trim=1.35cm 1.3cm 1.3cm 1.2cm, clip]{images/regex_example.pdf}
+    \caption{Example of grammar-constrained character correction and validation.}
+    \label{fig:regex_example}
+\end{figure}
+
+\section{Experimental Setup}
+
+\subsection{Datasets}
+
+Five datasets supported training and evaluation: four stage-specific training sets and an independent set of 172 images for end-to-end testing (Table~\ref{tab:datasets}).
+
+\begin{table}[htbp]
+\centering
+\caption{Datasets used for training and end-to-end evaluation.}
+\label{tab:datasets}
+\renewcommand{\arraystretch}{1.1}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lllcc}
+\hline
+\textbf{Dataset} & \textbf{Pipeline stage} & \textbf{Role} & \textbf{Original} & \textbf{Final} \\
+\hline
+End-to-end test set & Complete pipeline & Evaluation & 172 & 172 \\
+plate-detection04 & Vehicle and plate detection & Training & 6{,}235 & 16{,}181 \\
+renavam-piv-classification & Plate-type classification & Training & 1{,}416 & 3{,}494 \\
+MERCOSUL\_NEW & Mercosur characters & Training & 937 & 937 \\
+RENAVAM\_Chars & Legacy characters & Training & 1{,}528 & 1{,}528 \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+The 172-image end-to-end set includes ground-truth plate strings, was excluded from training, and contains only single-line plates.
+
+The vehicle and plate detector used \textit{plate-detection04}\footnote{\url{https://app.roboflow.com/tcc-vus7q/plate-detection04-plhos/3}} with an 80\%/20\% train--validation split. Training-only blur (up to 2 pixels) and exposure augmentation ($-10\%$ to $+10\%$) increased the set to 16{,}181 images.
+
+The plate-type classifier used \textit{renavam-piv-classification}\footnote{\url{https://app.roboflow.com/tcc-vus7q/renavam-piv-classification-gkrs6/4}} with the same split, $640\times640$ resizing, and training-only brightness augmentation ($-15\%$ to $+15\%$), yielding 3{,}494 images.
+
+The Mercosur and legacy character detectors used \textit{MERCOSUL\_NEW}\footnote{\url{https://app.roboflow.com/tcc-vus7q/mercosul_new/train}} (937 images) and \textit{RENAVAM\_Chars}\footnote{\url{https://app.roboflow.com/tcc-vus7q/renavam_chars/3}} (1{,}528 images), respectively, both with 80\%/20\% splits.
+
+\subsection{Model and Training Configuration}
+
+YOLO26 Nano, Small, Medium, Large, and Extra Large models were evaluated for vehicle/plate detection, plate-type classification, and character detection.
+
+Models trained for up to 350 epochs. The classifier used early stopping with 100-epoch patience. Detectors completed all epochs. Section~V-A motivates the mixed-scale end-to-end configuration.
+
+\subsection{Inference Configuration}
+
+Inference parameters were fixed before end-to-end testing. Vehicle--plate pairs below $\tau=0.35$ (Eq.~\eqref{eq:final_score}) were rejected.
+
+Character detectors used an NMS IoU threshold of $0.25$ to retain closely spaced detections.
+
+HSV plate-type predictions at confidence $\geq0.80$ were accepted. Lower-confidence crops used the YOLO26 fallback.
+
+Perspective correction was triggered above $3^\circ$. Crops requiring enhancement were resized to $640\times640$ before unsharp masking, CLAHE, and bilateral filtering.
+
+\subsection{Inference Benchmark Protocol}
+
+An inference benchmark characterized the computational cost across all model scales, individual models, and the complete end-to-end pipeline. Measurements were performed in the same computational environment reported in \cite{hardware}, using an NVIDIA RTX 5090 GPU. The benchmark used 10 independent images from the test set, with one timed inference per configuration on each image, yielding 10 measurements per configuration. Before measurement, three warm-up iterations were performed to initialize the CUDA context, libraries, and GPU state. GPU execution was synchronized before and after each timed region using \texttt{torch.cuda.synchronize()} to ensure accurate latency measurements.
+
+To reduce order-dependent and temporal effects, model executions were interleaved across families and scales for each image rather than running all measurements of a given configuration consecutively. For the plate-type classification stage, YOLO and HSV were measured consecutively on the same image, with the execution order alternated across images: YOLO--HSV for odd-numbered images and HSV--YOLO for even-numbered images. For the end-to-end benchmark, the six pipeline configurations were independently shuffled for each image using a fixed random seed of 42, while the same alternating YOLO/HSV ordering was maintained. This protocol reduces the influence of temporal factors, such as GPU thermal drift, clock variation, and other order-dependent effects, on the reported latency measurements.
+
+\section{Results and Discussion}
+
+\subsection{Model-Scale Evaluation}
+
+Table~\ref{tab:model_performance} compares YOLO26 scales across learned stages using precision, recall, $mAP_{50}$, and $mAP_{50-95}$ for detectors, and validation loss for the classifier.
+
+\begin{table*}[!t]
+\centering
+\caption{Validation performance of YOLO26 configurations.}
+\label{tab:model_performance}
+\renewcommand{\arraystretch}{1.12}
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Model} &
+\textbf{Vehicle/Plate} &
+\textbf{Mercosur Characters} &
+\textbf{Legacy Characters} &
+\textbf{Class. Loss} \\
+\midrule
+
+YOLO26n &
+0.9910 / 0.9781 / 0.9942 / 0.9397 &
+0.9549 / 0.9362 / 0.9738 / 0.8615 &
+0.9699 / 0.9588 / 0.9891 / 0.9173 &
+0.0033 \\
+
+YOLO26s &
+0.9942 / 0.9976 / \textbf{0.9950} / 0.9415 &
+0.9742 / 0.9639 / 0.9765 / 0.8637 &
+0.9867 / 0.9783 / 0.9936 / 0.9360 &
+0.0071 \\
+
+YOLO26m &
+0.9925 / 0.9828 / \textbf{0.9950} / \textbf{0.9522} &
+\textbf{0.9800} / \textbf{0.9759} / \textbf{0.9809} / \textbf{0.8721} &
+\textbf{0.9938} / 0.9854 / 0.9937 / 0.9460 &
+\textbf{0.0012} \\
+
+YOLO26l &
+0.9945 / \textbf{1.0000} / \textbf{0.9950} / 0.9487 &
+0.9720 / 0.9611 / 0.9794 / 0.8664 &
+0.9886 / 0.9917 / \textbf{0.9947} / 0.9521 &
+0.0038 \\
+
+YOLO26x &
+\textbf{0.9961} / 0.9985 / \textbf{0.9950} / 0.9450 &
+0.9759 / 0.9664 / 0.9788 / 0.8668 &
+0.9914 / \textbf{0.9921} / 0.9946 / \textbf{0.9532} &
+0.0090 \\
+
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[!t]
+\centering
+\caption{Mean inference latency of YOLO26 models ($mean \pm std$, ms).}
+\label{tab:model_latency}
+\renewcommand{\arraystretch}{1.12}
+\setlength{\tabcolsep}{8pt}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model Type} &
+\textbf{Nano (N)} &
+\textbf{Small (S)} &
+\textbf{Medium (M)} &
+\textbf{Large (L)} &
+\textbf{Extra Large (X)} \\
+\midrule
+
+Vehicle/Plate Detection &
+$21.64 \pm 2.70$ &
+$41.59 \pm 5.28$ &
+$94.58 \pm 14.14$ &
+$123.78 \pm 17.83$ &
+$228.28 \pm 39.03$ \\
+
+Mercosur Characters &
+$20.10 \pm 5.69$ &
+$32.27 \pm 9.28$ &
+$55.26 \pm 10.55$ &
+$69.54 \pm 12.62$ &
+$128.89 \pm 30.54$ \\
+
+Legacy Characters &
+$15.53 \pm 2.66$ &
+$26.39 \pm 4.97$ &
+$52.16 \pm 11.09$ &
+$66.38 \pm 12.57$ &
+$121.76 \pm 22.54$ \\
+
+Plate-Type Classifier &
+$7.91 \pm 1.83$ &
+$11.34 \pm 2.31$ &
+$18.75 \pm 3.07$ &
+$24.17 \pm 4.07$ &
+$40.24 \pm 5.45$ \\
+
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Vehicle/plate detection was stable across scales, with $mAP_{50}>0.994$. YOLO26m achieved the best $mAP_{50-95}$ for vehicle/plate (0.9522) and Mercosur character detection (0.8721).
+
+For legacy character detection, performance continued to improve with the larger configurations, reaching $mAP_{50-95}$ values of 0.9521 and 0.9532 for YOLO26l and YOLO26x, respectively. YOLO26m reached 0.9460, remaining close to the larger models. Considering the recognition results across the evaluated stages, together with the individual model inference times reported in Table~\ref{tab:model_latency} and the end-to-end measurements discussed later, YOLO26m was selected for vehicle and plate detection and specialized character recognition as the best overall compromise between recognition performance and computational cost. For plate-type classification, YOLO26n was retained due to its lower inference cost among the evaluated configurations.
+
+\subsection{Computational Cost and Latency Analysis}
+
+Because operational viability also depends on latency, the benchmark compared the YOLO26 plate-type classifiers with the deterministic HSV heuristic.
+
+As detailed in Table~\ref{tab:classifier_latency}, the HSV heuristic substantially reduces the processing time of the plate-type classification stage. Across the five model scales, YOLO26 classifiers required between $7.91$\,ms and $40.24$\,ms per crop, whereas the HSV heuristic required only $0.39 \pm 0.19$\,ms per evaluation.
+
+When evaluated end-to-end, the hybrid strategy also reduced latency relative to the YOLO-only pipeline. For the homogeneous configurations, the reduction ranged from 5.34\% to 12.70\%. The final M-N-M-M configuration showed a 5.39\% reduction, with mean processing times of $150.61 \pm 15.50$\,ms and $142.50 \pm 13.16$\,ms for the YOLO-only and hybrid variants, respectively.
+
+HSV resolved 90\% of M-N-M-M classifications. The remaining 10\% used YOLO. Its smaller end-to-end gain follows from the already low cost of the YOLO26n classifier relative to other stages. Homogeneous configurations use one scale across all learned stages. M-N-M-M denotes Medium detection, Nano classification, and Medium character models. Its classifier-stage values therefore match Nano.
+
+\begin{table*}[!t]
+\centering
+\caption{Plate-type classification and end-to-end latency ($mean \pm std$, ms).}
+\label{tab:classifier_latency}
+\renewcommand{\arraystretch}{1.12}
+\setlength{\tabcolsep}{7pt}
+\begin{tabular}{lcccccc}
+\toprule
+& \multicolumn{3}{c}{\textbf{Classifier Stage (ms / crop)}} &
+\multicolumn{3}{c}{\textbf{End-to-End Pipeline (ms / image)}} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7}
+\textbf{Configuration} & \textbf{YOLO Only} & \textbf{HSV} & \textbf{Reduction} &
+\textbf{YOLO Only} & \textbf{HSV Hybrid} & \textbf{Reduction} \\
+\midrule
+Nano (N) &
+$7.91 \pm 1.83$ &
+$0.39 \pm 0.19$ &
+95.12\% &
+$58.10 \pm 9.90$ &
+$52.61 \pm 5.07$ &
+9.44\% \\
+
+Small (S) &
+$11.34 \pm 2.31$ &
+$0.39 \pm 0.19$ &
+96.60\% &
+$87.00 \pm 12.70$ &
+$75.98 \pm 7.81$ &
+12.67\% \\
+
+Medium (M) &
+$18.75 \pm 3.07$ &
+$0.39 \pm 0.19$ &
+97.94\% &
+$155.39 \pm 12.00$ &
+$147.09 \pm 5.87$ &
+5.34\% \\
+
+Large (L) &
+$24.17 \pm 4.07$ &
+$0.39 \pm 0.19$ &
+98.40\% &
+$201.01 \pm 13.38$ &
+$175.49 \pm 10.56$ &
+12.70\% \\
+
+Extra Large (X) &
+$40.24 \pm 5.45$ &
+$0.39 \pm 0.19$ &
+99.04\% &
+$341.70 \pm 24.67$ &
+$311.72 \pm 19.08$ &
+8.77\% \\
+
+\textbf{Final configuration (M-N-M-M)} &
+$7.91 \pm 1.83$ &
+$0.39 \pm 0.19$ &
+95.12\% &
+$150.61 \pm 15.50$ &
+$142.50 \pm 13.16$ &
+5.39\% \\
+
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Integrated Pipeline Performance}
+
+The complete pipeline was tested on 172 independent images (Fig.~\ref{fig:results_funnel}). Regex validation covers all 167 detected plates regardless of classification. Thus, ``$-37$ Initially invalid'' is relative to 167 detections, not 161 correct classifications.
+
+\begin{figure}[!b]
+    \centering
+    \includegraphics[
+        width=\columnwidth,
+        trim=1.5cm 1.0cm 1.5cm 1.6cm,
+        clip
+    ]{images/pipeline_results_funnel.pdf}
+    \caption{Stage-wise outcomes of the complete ALPR pipeline.}
+    \label{fig:results_funnel}
+\end{figure}
+
+Vehicle and plate detection succeeded in 167 of 172 images (97.1\%). Five failed under severe scale limitations or occlusion. Spatial validation accepted no out-of-vehicle association.
+
+Of 167 detected plates, 161 were assigned the correct standard (96.4\%). Six were routed to the wrong specialized detector, indicating that most residual errors arise in character recognition.
+
+\subsection{Character Recognition and Grammar Validation}
+
+Strict character-level comparison correctly recognized 115 of 172 plates (66.9\%). Five failed during detection, and 52 images (30.2\%) contained at least one character error. Any such error invalidates the sequence.
+
+After correction and grammar validation, 130 of 167 detections matched the expected format, including 11 initially inconsistent outputs. Of these 130, 115 matched ground truth (88.5\%). Fifteen were syntactically valid but contained at least one wrong character.
+
+Grammar constraints correct predictions that violate the expected character type and reject malformed sequences, but cannot repair plausible characters in valid positions. The gap between 97.1\% detection and 66.9\% end-to-end accuracy identifies character recognition as the main bottleneck.
+
+The results support the hypothesis that spatial and grammatical context constrain inconsistent predictions. The experiments assess these mechanisms jointly. Component-wise ablation remains future work.
+
+\section{Conclusions and Future Work}
+
+This work presented a context-aware hierarchical ALPR pipeline with vehicle--plate spatial validation, conditional rectification, standard-specific character recognition, and grammar-constrained validation. On 172 independent images, the pipeline achieved 97.1\% vehicle--plate detection, 96.4\% plate-type classification, and 115 exact plate matches (66.9\% end-to-end accuracy).
+
+Localization and classification were robust, while character recognition remained the main bottleneck. Grammar processing yielded 130 valid sequences, 115 of which matched ground truth (88.5\% among accepted outputs). These findings support contextual constraints but do not isolate each mechanism's contribution.
+
+Future work will ablate individual components, improve recognition under low resolution, blur, and oblique views, and extend evaluation to multi-line and additional plate standards. Quantization, pruning, and TensorRT acceleration will support embedded and operational tests.
+
+\section*{Acknowledgment}
+
+The authors thank the Federal University of Itajubá (UNIFEI) and the Federal Institute of Education, Science and Technology of Triângulo Mineiro (IFTM) for their support and for providing the infrastructure necessary for this work. They also acknowledge SOFTEX for financial support under the CI Expert – Residência em Microeletrônica 02 project, as well as the Brazilian Ministry of Science, Technology and Innovation and the research funding agencies CAPES, CNPq, and FAPEMIG. During the preparation of the manuscript, the authors used ChatGPT (OpenAI) to assist with grammar correction and improve the style and clarity of the text. The authors take full responsibility for the final content of this work.
+
+% --- BIBLIOGRAFIA EXTERNA MANTIDA (Para o Overleaf) ---
+\bibliographystyle{IEEEtran}
+\bibliography{IEEEabrv,my_references}	
+
+\end{document}
