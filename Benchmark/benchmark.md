@@ -13,10 +13,11 @@ Este benchmark mede o custo de inferência de modelos individuais e de variantes
 ## Arquivos da pasta
 
 - `benchmark.py`: interface de linha de comando pública. Pode medir modelos YOLO diretamente por `--model` ou delegar modelos e sistemas completos a um adaptador por `--adapter`.
-- `core.py`: camada neutra de medição, sincronização CUDA, warm-up, repetições, embaralhamento, resumo estatístico e exportação CSV/JSON.
-- `benchmark_placas.py`: adaptador específico do pipeline de placas deste projeto.
+- `core.py`: camada neutra de medição, sincronização CUDA, warm-up, repetições, embaralhamento, resumo estatístico (`p50`/`p95`/`p99`/`fps`) e coleta neutra de metadados.
+- `telemetria.py`: módulo neutro de medição de tamanho em disco (arquivos e diretórios NCNN), RAM RSS/pico, CUDA VRAM alocada/pico e telemetria não-bloqueante (`tegrastats`, `vcgencmd`, `/sys/class/thermal`).
+- `benchmark_placas.py`: adaptador específico multi-formato do pipeline de placas (`.pt`, `.onnx`, `.engine`, `_ncnn_model`), com memória e telemetria.
 - `adapter_exemplo.py`: modelo mínimo de adaptador para outro projeto ou pipeline.
-- `tests/test_core.py`: testes unitários da camada neutra.
+- `tests/test_core.py` e `tests/test_telemetria.py`: testes unitários da camada neutra e da telemetria.
 - `experimentos/`: scripts isolados específicos do projeto para estudos empíricos (ex.: resolução `imgsz` por etapa e Fronteira de Pareto) com metadados científicos declarados e exportação em CSV + JSON.
 - `resultados_experimentos/`: artefatos reprodutíveis em `.csv` e `metadados.json` gerados pelos scripts de `experimentos/` para embasar tabelas e gráficos do TCC/artigo.
 - `benchmark_results/`: resultados existentes das execuções específicas deste projeto.
@@ -99,11 +100,40 @@ Opções principais:
 
 ## Uso com adaptador
 
-O adaptador específico pode ser executado diretamente:
+O adaptador específico pode ser executado diretamente (inclusive contra diretórios de modelos quantizados/exportados):
 
-```powershell
+```bash
+# Baseline .pt completo
 python Benchmark/benchmark_placas.py --warmup 3 --pipeline --output Benchmark/benchmark_results
+
+# Modelos quantizados ONNX INT8 seletivos em CPU
+python Benchmark/benchmark_placas.py \
+  --models-root Models/Exportados/onnx_int8_seletivo \
+  --formato onnx \
+  --presets M-N-M-M \
+  --device cpu \
+  --warmup 3 --pipeline --telemetria auto
+
+# Jetson Orin Nano (TensorRT FP16/INT8 + tegrastats)
+python Benchmark/benchmark_placas.py \
+  --models-root Models/Exportados/trt_fp16 \
+  --formato engine --presets M-N-M-M N-N-N-N --somente-disponiveis \
+  --device 0 --warmup 3 --pipeline --telemetria tegrastats
+
+# Raspberry Pi 5 (NCNN + vcgencmd)
+python Benchmark/benchmark_placas.py \
+  --models-root Models/Exportados/ncnn_fp16 \
+  --formato ncnn --presets N-N-N-N --somente-disponiveis \
+  --device cpu --warmup 3 --pipeline --telemetria vcgencmd
 ```
+
+Opções principais do adaptador (`benchmark_placas.py`):
+
+- `--models-root` / `--formato`: raiz e formato dos pesos (`pt`, `onnx`, `engine`, `ncnn`).
+- `--presets` / `--somente-disponiveis`: seleciona presets (`S`, `N`, `M`, `L`, `X`, `M-N-M-M`, `N-N-N-N`, etc.) sem exigir toda a matriz 20 modelos.
+- `--device` / `--imgsz-deteccao` / `--imgsz-classificacao` / `--imgsz-ocr`: propagação fiel para hardware e resolução por etapa, preservando `end2end=False, iou=0.25` no OCR individual.
+- `--telemetria` / `--intervalo-telemetria`: coleta térmica/energética em thread daemon (`auto`, `tegrastats`, `vcgencmd`, `thermal_sysfs`, `off`).
+- `--sem-modelos-individuais`: mede apenas `--pipeline`.
 
 Também pode ser carregado pela interface neutra:
 

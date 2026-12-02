@@ -8,7 +8,6 @@ import argparse
 import gc
 import json
 import logging
-import resource
 import sys
 import time
 from pathlib import Path
@@ -27,6 +26,12 @@ from Benchmark.experimentos.metadados_experimento import (
     montar_metadados_experimento,
     salvar_csv_experimento,
     salvar_metadados_json,
+)
+from Benchmark.telemetria import (
+    ColetorTelemetriaHardware,
+    calcular_tamanho_em_disco_mb,
+    medir_memoria_processo,
+    resetar_pico_vram,
 )
 from Functions.cache_modelos import limpar_cache
 from Functions.validar_placa_mercosul import corrigir_placa, validar_placa
@@ -143,37 +148,12 @@ def resolver_caminhos_preset(
 
 def calcular_tamanho_preset_mb(caminhos: dict[str, str]) -> float:
     """Soma o tamanho em MiB dos arquivos ou diretórios de modelos do preset."""
-    total_bytes = 0
-    vistos: set[Path] = set()
-    for caminho_str in caminhos.values():
-        p = Path(caminho_str)
-        resolvido = p.resolve() if p.exists() else p
-        if resolvido in vistos:
-            continue
-        vistos.add(resolvido)
-        if p.is_file():
-            total_bytes += p.stat().st_size
-        elif p.is_dir():
-            total_bytes += sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
-    return round(total_bytes / (1024 * 1024), 2)
+    return calcular_tamanho_em_disco_mb(caminhos.values())
 
 
 def medir_ram_rss_mb() -> float:
-    """Mede RSS atual do processo em MiB via `/proc/self/status` ou `resource`."""
-    status_proc = Path("/proc/self/status")
-    if status_proc.is_file():
-        try:
-            for linha in status_proc.read_text(encoding="utf-8").splitlines():
-                if linha.startswith("VmRSS:"):
-                    valor_kb = int(linha.split()[1])
-                    return round(valor_kb / 1024.0, 2)
-        except (OSError, ValueError, IndexError):
-            pass
-
-    uso = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    if sys.platform == "darwin":
-        return round(uso / (1024.0 * 1024.0), 2)
-    return round(uso / 1024.0, 2)
+    """Mede RSS atual do processo em MiB via utilitário neutro de telemetria."""
+    return float(medir_memoria_processo()["ram_rss_mb"] or 0.0)
 
 
 def gerar_grade_experimentos(
@@ -433,6 +413,8 @@ def salvar_pacote_experimento_pareto(
     data_hora_sobrescrita: str | None = None,
     caminho_csv_legado: str | Path | None = None,
     caminho_json_legado: str | Path | None = None,
+    telemetria_hardware: dict[str, Any] | None = None,
+    memoria_processo: dict[str, Any] | None = None,
 ) -> dict[str, Path]:
     """
     Salva o pacote padronizado completo (`pareto_resultados.csv`, `pareto_fronteira.csv`
@@ -457,6 +439,8 @@ def salvar_pacote_experimento_pareto(
         parametros=parametros,
         origem_dados={
             "configs_avaliadas": len(registros_pareto),
+            "memoria_processo": memoria_processo or {},
+            "telemetria_hardware": telemetria_hardware or {},
             "pontos_fronteira_pareto": [
                 {
                     "preset": r["preset"],
@@ -610,6 +594,12 @@ def criar_parser() -> argparse.ArgumentParser:
         help="Converte um JSON já coletado para CSV + metadados.json sem reexecutar inferência.",
     )
     parser.add_argument(
+        "--telemetria",
+        default="auto",
+        choices=["auto", "tegrastats", "vcgencmd", "thermal_sysfs", "off"],
+        help="Backend opcional de telemetria térmica/energética durante o experimento (padrão: auto).",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Exibe a grade planejada e valida caminhos sem executar inferência.",
@@ -660,6 +650,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     t_global = time.perf_counter()
+    resetar_pico_vram()
     registros: list[dict[str, Any]] = []
     preset_anterior: str | None = None
     parametros = {
@@ -673,43 +664,59 @@ def main(argv: list[str] | None = None) -> int:
         "diretorio_imagens": str(args.diretorio),
         "total_imagens": len(imagens),
         "limiar_cor": args.limiar_cor,
+        "telemetria": args.telemetria,
     }
 
-    for idx, cfg in enumerate(grade, 1):
-        if cfg["preset"] != preset_anterior:
-            limpar_cache()
-            gc.collect()
-            preset_anterior = cfg["preset"]
+    with ColetorTelemetriaHardware(backend=args.telemetria) as coletor:
+        for idx, cfg in enumerate(grade, 1):
+            if cfg["preset"] != preset_anterior:
+                limpar_cache()
+                gc.collect()
+                preset_anterior = cfg["preset"]
 
-        reg = avaliar_configuracao(
-            cfg,
-            imagens=imagens,
-            rotulos=rotulos,
-            models_root=args.models_root,
-            formato=args.formato,
-            device=args.device,
-            limiar_confianca_cor=args.limiar_cor,
-        )
-        registros.append(reg)
-        duracao_parcial = time.perf_counter() - t_global
-        salvar_pacote_experimento_pareto(
-            registros=registros,
-            output_dir=args.output_dir,
-            duracao_execucao_s=duracao_parcial,
-            parametros=parametros,
-            caminho_csv_legado=args.output_csv,
-            caminho_json_legado=args.output_json,
-        )
+            reg = avaliar_configuracao(
+                cfg,
+                imagens=imagens,
+                rotulos=rotulos,
+                models_root=args.models_root,
+                formato=args.formato,
+                device=args.device,
+                limiar_confianca_cor=args.limiar_cor,
+            )
+            registros.append(reg)
+            duracao_parcial = time.perf_counter() - t_global
+            salvar_pacote_experimento_pareto(
+                registros=registros,
+                output_dir=args.output_dir,
+                duracao_execucao_s=duracao_parcial,
+                parametros=parametros,
+                caminho_csv_legado=args.output_csv,
+                caminho_json_legado=args.output_json,
+                memoria_processo=medir_memoria_processo(),
+            )
 
-        print(
-            f"  [{idx:2d}/{len(grade)}] {reg['preset']:7s} | {reg['modo_classificacao']:4s} | "
-            f"ocr={reg['imgsz_ocr']:3d} | OCR={reg['ocr_ok']:3d}/{len(imagens)} ({reg['ocr_pct']:4.1f}%) "
-            f"[Merc={reg['mercosul_ok']:2d}, Ant={reg['antigo_ok']:2d}, +Regex={reg['passou_somente_por_regex']:2d}] | "
-            f"Cls={reg['cls_ok']}/{reg['cls_total']} (HSV={reg['hsv_aceitos_direto']}) | "
-            f"Lat={reg['latencia_media_ms']:6.1f} ms (p95={reg['latencia_p95_ms']:6.1f}, {reg['fps']:4.2f} FPS) | "
-            f"Disco={reg['tamanho_modelos_mb']:5.2f} MiB | RSS={reg['ram_rss_mb']:6.1f} MiB",
-            flush=True,
-        )
+            print(
+                f"  [{idx:2d}/{len(grade)}] {reg['preset']:7s} | {reg['modo_classificacao']:4s} | "
+                f"ocr={reg['imgsz_ocr']:3d} | OCR={reg['ocr_ok']:3d}/{len(imagens)} ({reg['ocr_pct']:4.1f}%) "
+                f"[Merc={reg['mercosul_ok']:2d}, Ant={reg['antigo_ok']:2d}, +Regex={reg['passou_somente_por_regex']:2d}] | "
+                f"Cls={reg['cls_ok']}/{reg['cls_total']} (HSV={reg['hsv_aceitos_direto']}) | "
+                f"Lat={reg['latencia_media_ms']:6.1f} ms (p95={reg['latencia_p95_ms']:6.1f}, {reg['fps']:4.2f} FPS) | "
+                f"Disco={reg['tamanho_modelos_mb']:5.2f} MiB | RSS={reg['ram_rss_mb']:6.1f} MiB",
+                flush=True,
+            )
+
+        telemetria_resumo = coletor.parar()
+
+    salvar_pacote_experimento_pareto(
+        registros=registros,
+        output_dir=args.output_dir,
+        duracao_execucao_s=time.perf_counter() - t_global,
+        parametros=parametros,
+        caminho_csv_legado=args.output_csv,
+        caminho_json_legado=args.output_json,
+        telemetria_hardware=telemetria_resumo,
+        memoria_processo=medir_memoria_processo(),
+    )
 
     registros_finais = calcular_fronteira_pareto(registros)
     fronteira = [r for r in registros_finais if r["na_fronteira_pareto"]]
