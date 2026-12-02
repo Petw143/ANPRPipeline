@@ -16,7 +16,9 @@ from scripts.exportar_modelos import (
     main as cli_main,
     montar_argumentos_exportacao,
     parsear_precisao_por_familia,
+    quantizar_onnx_int8_seletivo,
     resolver_data_calibracao,
+    resolver_metodo_calibracao_onnx,
     resolver_modelos_alvo,
     validar_compatibilidade_end2end,
 )
@@ -370,6 +372,114 @@ class ExportarModelosTests(unittest.TestCase):
 
             encontradas = carregar_imagens_calibracao_yaml(yaml_path)
             self.assertEqual([p.name for p in encontradas], ["a.png", "b.jpg"])
+
+    def test_resolver_metodo_calibracao_onnx_e_cli_per_channel(self):
+        self.assertEqual(resolver_metodo_calibracao_onnx("Entropy"), "entropy")
+        self.assertEqual(resolver_metodo_calibracao_onnx("PERCENTILE"), "percentile")
+        with self.assertRaises(ValueError):
+            resolver_metodo_calibracao_onnx("invalido")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            meta_path = Path(tmp) / "pc.json"
+            codigo = cli_main(
+                [
+                    "--formatos",
+                    "onnx",
+                    "--int8",
+                    "--calibracao-dir",
+                    "Dataset/Quantizacao/calibracao",
+                    "--per-channel",
+                    "--metodo-calibracao",
+                    "entropy",
+                    "--max-imagens-calibracao",
+                    "100",
+                    "--dry-run",
+                    "--metadados-json",
+                    str(meta_path),
+                ]
+            )
+            self.assertEqual(codigo, 0)
+            payload = json.loads(meta_path.read_text(encoding="utf-8"))
+            args_merc = next(
+                r["argumentos_exportacao"]
+                for r in payload["registros"]
+                if r["familia"] == "mercosur"
+            )
+            self.assertTrue(args_merc["per_channel"])
+            self.assertEqual(args_merc["metodo_calibracao"], "entropy")
+            self.assertEqual(args_merc["max_imagens_calibracao"], 100)
+
+    def test_quantizar_onnx_int8_seletivo_repassa_per_channel_e_metodo(self):
+        from unittest.mock import patch
+        import cv2
+        import numpy as np
+        import onnx
+        import yaml
+        from onnx import TensorProto, helper
+        from onnxruntime.quantization import CalibrationMethod
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            imgs_dir = base / "images" / "train"
+            imgs_dir.mkdir(parents=True)
+            img_fake = np.zeros((32, 32, 3), dtype=np.uint8)
+            for idx in range(3):
+                cv2.imwrite(str(imgs_dir / f"img_{idx}.jpg"), img_fake)
+
+            yaml_path = base / "cal.yaml"
+            yaml_path.write_text(
+                yaml.safe_dump({"path": str(base), "train": "images/train"}),
+                encoding="utf-8",
+            )
+
+            x = helper.make_tensor_value_info("images", TensorProto.FLOAT, [1, 3, 32, 32])
+            y = helper.make_tensor_value_info("output0", TensorProto.FLOAT, [1, 3, 32, 32])
+            n0 = helper.make_node("Identity", ["images"], ["t0"], name="/model.0/Conv")
+            n1 = helper.make_node("Identity", ["t0"], ["output0"], name="/model.23/Concat")
+            modelo = helper.make_model(helper.make_graph([n0, n1], "g", [x], [y]))
+            fp32_path = base / "modelo.onnx"
+            out_path = base / "modelo_int8.onnx"
+            onnx.save(modelo, str(fp32_path))
+
+            chamadas = []
+
+            def fake_prep(inp, out, skip_symbolic_shape=True):
+                onnx.save(onnx.load(inp), out)
+
+            def fake_quantize(**kwargs):
+                chamadas.append(kwargs)
+                onnx.save(onnx.load(kwargs["model_input"]), kwargs["model_output"])
+
+            with (
+                patch("onnxruntime.quantization.quant_pre_process", side_effect=fake_prep),
+                patch("onnxruntime.quantization.quantize_static", side_effect=fake_quantize),
+            ):
+                info = quantizar_onnx_int8_seletivo(
+                    caminho_onnx_fp32=fp32_path,
+                    caminho_saida_int8=out_path,
+                    caminho_yaml_calibracao=yaml_path,
+                    imgsz=32,
+                    excluir_cabeca_detect=True,
+                    per_channel=True,
+                    metodo_calibracao="percentile",
+                    max_imagens_calibracao=2,
+                )
+
+            self.assertEqual(len(chamadas), 1)
+            self.assertTrue(chamadas[0]["per_channel"])
+            self.assertEqual(chamadas[0]["calibrate_method"], CalibrationMethod.Percentile)
+            self.assertEqual(chamadas[0]["nodes_to_exclude"], ["/model.23/Concat"])
+            self.assertEqual(chamadas[0]["extra_options"], {"CalibStridedMinMax": 1})
+            leitor = chamadas[0]["calibration_data_reader"]
+            self.assertEqual(len(leitor), 2)
+            leitor.set_range(0, 1)
+            self.assertIsNotNone(leitor.get_next())
+            self.assertIsNone(leitor.get_next())
+            self.assertEqual(info["per_channel"], True)
+            self.assertEqual(info["metodo_calibracao"], "percentile")
+            self.assertEqual(info["calib_stride"], 1)
+            self.assertTrue(info["streaming_calibracao"])
+            self.assertEqual(info["imagens_calibracao_usadas"], 2)
 
 
 if __name__ == "__main__":

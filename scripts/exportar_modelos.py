@@ -64,6 +64,7 @@ IMGSZ_PADRAO = {
 
 IOU_OCR_REFERENCIA = 0.25
 PRECISOES_VALIDAS = ("fp32", "fp16", "int8")
+METODOS_CALIBRACAO_ONNX = ("minmax", "entropy", "percentile")
 OPS_QUANTIZACAO_ONNX = frozenset(
     {
         "QuantizeLinear",
@@ -593,31 +594,61 @@ def _preprocessar_letterbox_onnx(imagem_bgr: Any, imgsz: int) -> Any:
     return np.expand_dims(tensor, axis=0)
 
 
+def resolver_metodo_calibracao_onnx(metodo: str) -> str:
+    """Normaliza e valida o método de calibração estática ONNX Runtime."""
+    norm = str(metodo or "minmax").strip().lower()
+    if norm not in METODOS_CALIBRACAO_ONNX:
+        raise ValueError(
+            f"Método de calibração inválido '{metodo}'. "
+            f"Opções válidas: {', '.join(METODOS_CALIBRACAO_ONNX)}."
+        )
+    return norm
+
+
 def quantizar_onnx_int8_seletivo(
     caminho_onnx_fp32: str | Path,
     caminho_saida_int8: str | Path,
     caminho_yaml_calibracao: str | Path,
     imgsz: int = 640,
     excluir_cabeca_detect: bool = True,
+    per_channel: bool = False,
+    metodo_calibracao: str = "minmax",
+    max_imagens_calibracao: int | None = None,
 ) -> dict[str, Any]:
     """
     Aplica quantização estática QDQ INT8 via ONNX Runtime (`Conv`) excluindo os nós
     da cabeça final `Detect` (ex.: `/model.23/`) para evitar que coordenadas (0..640)
     e probabilidades pós-Sigmoid (0..1) compartilhem a mesma escala INT8 no Concat.
     """
+    import gc
     import cv2
     import onnx
     from onnxruntime.quantization import (
         CalibrationDataReader,
+        CalibrationMethod,
         QuantFormat,
         QuantType,
         quant_pre_process,
         quantize_static,
     )
 
+    metodo_norm = resolver_metodo_calibracao_onnx(metodo_calibracao)
+    mapa_metodos = {
+        "minmax": CalibrationMethod.MinMax,
+        "entropy": CalibrationMethod.Entropy,
+        "percentile": CalibrationMethod.Percentile,
+    }
+    metodo_ort = mapa_metodos[metodo_norm]
+
     origem_fp32 = Path(caminho_onnx_fp32)
     destino_int8 = Path(caminho_saida_int8)
     imagens = carregar_imagens_calibracao_yaml(caminho_yaml_calibracao)
+    if max_imagens_calibracao is not None:
+        if isinstance(max_imagens_calibracao, bool) or int(max_imagens_calibracao) < 1:
+            raise ValueError(
+                f"max_imagens_calibracao inválido: {max_imagens_calibracao}. Informe inteiro >= 1."
+            )
+        imagens = imagens[: int(max_imagens_calibracao)]
 
     modelo_orig = onnx.load(str(origem_fp32))
     input_name = modelo_orig.graph.input[0].name if modelo_orig.graph.input else "images"
@@ -627,10 +658,20 @@ def quantizar_onnx_int8_seletivo(
             self.paths = paths
             self.nome_entrada = nome_entrada
             self.tamanho = tamanho
+            self.start_index = 0
+            self.end_index = len(paths)
             self.idx = 0
 
+        def __len__(self) -> int:
+            return len(self.paths)
+
+        def set_range(self, start_index: int, end_index: int) -> None:
+            self.start_index = max(0, int(start_index))
+            self.end_index = min(len(self.paths), int(end_index))
+            self.idx = self.start_index
+
         def get_next(self) -> dict[str, Any] | None:
-            while self.idx < len(self.paths):
+            while self.idx < self.end_index and self.idx < len(self.paths):
                 caminho_img = self.paths[self.idx]
                 self.idx += 1
                 img = cv2.imread(str(caminho_img))
@@ -642,6 +683,8 @@ def quantizar_onnx_int8_seletivo(
                         flush=True,
                     )
                 return {self.nome_entrada: _preprocessar_letterbox_onnx(img, self.tamanho)}
+            if metodo_norm != "minmax":
+                gc.collect()
             return None
 
     with tempfile.TemporaryDirectory() as tmp_dir:
@@ -654,8 +697,10 @@ def quantizar_onnx_int8_seletivo(
         else:
             prefixo, nos_excluidos = None, []
 
+        extra_opts = {"CalibStridedMinMax": 1}
         print(
-            f"  [QUANT-SELETIVA] Quantizando Conv (QDQ INT8) com {len(imagens)} imgs | "
+            f"  [QUANT-SELETIVA] Quantizando Conv (QDQ INT8 | per_channel={bool(per_channel)} | "
+            f"calibracao={metodo_norm} | stride=1) com {len(imagens)} imgs | "
             f"mantidos em FP32={len(nos_excluidos)} nós ({prefixo or 'nenhum'})...",
             flush=True,
         )
@@ -666,9 +711,12 @@ def quantizar_onnx_int8_seletivo(
             calibration_data_reader=leitor,
             quant_format=QuantFormat.QDQ,
             op_types_to_quantize=["Conv"],
+            per_channel=bool(per_channel),
             nodes_to_exclude=nos_excluidos,
             activation_type=QuantType.QUInt8,
             weight_type=QuantType.QInt8,
+            calibrate_method=metodo_ort,
+            extra_options=extra_opts,
         )
 
     modelo_quant = onnx.load(str(destino_int8))
@@ -679,6 +727,10 @@ def quantizar_onnx_int8_seletivo(
     return {
         "metodo": "qdq_seletivo_conv_ort",
         "excluir_cabeca_detect": bool(excluir_cabeca_detect),
+        "per_channel": bool(per_channel),
+        "metodo_calibracao": metodo_norm,
+        "calib_stride": 1,
+        "streaming_calibracao": True,
         "prefixo_cabeca_excluida": prefixo,
         "nos_excluidos_count": len(nos_excluidos),
         "imagens_calibracao_usadas": len(imagens),
@@ -729,6 +781,9 @@ def exportar_lote(
     device: str | None = None,
     ocr_end2end: bool = False,
     excluir_cabeca_detect: bool = True,
+    per_channel: bool = False,
+    metodo_calibracao: str = "minmax",
+    max_imagens_calibracao: int | None = None,
     padronizar_nomes: bool = False,
     dry_run: bool = False,
     metadados_json: str | Path | None = None,
@@ -736,6 +791,7 @@ def exportar_lote(
     """
     Executa a preparação ou exportação em lote para os formatos e famílias escolhidos.
     """
+    metodo_calibracao_norm = resolver_metodo_calibracao_onnx(metodo_calibracao)
     formatos_validados = [_validar_formato(fmt) for fmt in formatos]
     resolucoes = imgsz_por_familia or resolver_imgsz_por_familia()
     alvos = resolver_modelos_alvo(
@@ -809,6 +865,11 @@ def exportar_lote(
                 print(f"[AVISO] ({familia}/{fmt}): {aviso}")
 
             if dry_run:
+                if fmt == "onnx" and args_export.get("int8"):
+                    args_export["per_channel"] = bool(per_channel)
+                    args_export["metodo_calibracao"] = metodo_calibracao_norm
+                    if max_imagens_calibracao is not None:
+                        args_export["max_imagens_calibracao"] = int(max_imagens_calibracao)
                 registro = construir_registro_metadados(
                     familia=familia,
                     formato=fmt,
@@ -869,6 +930,9 @@ def exportar_lote(
                     caminho_yaml_calibracao=args_export["data"],
                     imgsz=imgsz,
                     excluir_cabeca_detect=True,
+                    per_channel=per_channel,
+                    metodo_calibracao=metodo_calibracao_norm,
+                    max_imagens_calibracao=max_imagens_calibracao,
                 )
                 caminho_fp32.unlink(missing_ok=True)
                 resultado_export = destino_int8
@@ -1106,6 +1170,23 @@ def criar_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--per-channel",
+        action="store_true",
+        help="Ativa quantização per-channel nos pesos Conv da quantização ONNX INT8 seletiva.",
+    )
+    parser.add_argument(
+        "--metodo-calibracao",
+        choices=METODOS_CALIBRACAO_ONNX,
+        default="minmax",
+        help="Algoritmo de calibração estática no ONNX Runtime INT8 seletivo (padrão: minmax).",
+    )
+    parser.add_argument(
+        "--max-imagens-calibracao",
+        type=int,
+        default=None,
+        help="Limite opcional de imagens do YAML usadas na calibração INT8 seletiva.",
+    )
+    parser.add_argument(
         "--metadados-json",
         default=None,
         help="Caminho para salvar o JSON com metadados dos modelos exportados.",
@@ -1159,6 +1240,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             device=args.device,
             ocr_end2end=args.ocr_end2end,
             excluir_cabeca_detect=not args.quantizar_cabeca_detect,
+            per_channel=args.per_channel,
+            metodo_calibracao=args.metodo_calibracao,
+            max_imagens_calibracao=args.max_imagens_calibracao,
             padronizar_nomes=args.padronizar_nomes,
             dry_run=args.dry_run,
             metadados_json=args.metadados_json,
