@@ -8,6 +8,7 @@ Este diretório armazena os resultados tabulares (`.csv`) e metadados científic
 | :--- | :--- | :--- | :--- |
 | `c4_01_resolucoes/` | Estudo empírico de resoluções `imgsz` por etapa (`172` imagens) | `Benchmark/experimentos/avaliar_resolucoes.py` | `geometria_crops.csv`, `sweep_classificacao.csv`, `sweep_ocr.csv`, `sweep_deteccao.csv`, `combinacoes_e2e.csv`, `metadados.json` |
 | `c4_02_pareto/` | Fronteira de Pareto (`24` configs: `M/S/N × yolo/hsv × 640/416/320` × `172` imgs) | `Benchmark/experimentos/avaliar_pareto.py` | `pareto_resultados.csv`, `pareto_fronteira.csv`, `metadados.json` |
+| `c5_03_yolo26_ocr/` | Comparativo controlado ANPRPipeline vs. YOLO26-OCR (`172` imagens) | `Benchmark/experimentos/comparar_yolo26_ocr.py` | `comparativo_resumo.csv`, `comparativo_por_imagem.csv`, `compatibilidade_exportacao.csv`, `metadados.json` |
 
 ## Pendências planejadas (`[CX-02]` no `TODO.md`)
 
