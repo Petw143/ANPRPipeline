@@ -6,7 +6,11 @@ O projeto consumidor fornece modelos, entradas e funções executáveis.
 """
 
 import csv
+import datetime
 import json
+import math
+import os
+import platform
 import random
 import statistics
 import time
@@ -150,8 +154,76 @@ def medir_variantes(
     return resultados
 
 
+def _calcular_percentil(valores_ordenados: Sequence[float], percentil: float) -> float:
+    """
+    Calcula percentil por interpolação linear (equivalente ao método linear padrão)
+    sobre uma sequência já ordenada de valores finitos.
+    """
+    if not valores_ordenados:
+        return 0.0
+    if len(valores_ordenados) == 1:
+        return float(valores_ordenados[0])
+
+    pos = (percentil / 100.0) * (len(valores_ordenados) - 1)
+    idx_inf = math.floor(pos)
+    idx_sup = math.ceil(pos)
+    if idx_inf == idx_sup:
+        return float(valores_ordenados[idx_inf])
+
+    frac = pos - idx_inf
+    return float(valores_ordenados[idx_inf]) * (1.0 - frac) + float(valores_ordenados[idx_sup]) * frac
+
+
+def coletar_metadados_ambiente() -> dict[str, Any]:
+    """
+    Coleta metadados neutros do ambiente de execução (data, hora, CPU, GPU e runtime)
+    sem dependência de domínio específico.
+    """
+    agora = datetime.datetime.now().astimezone()
+    cpu_modelo = platform.processor() or platform.machine() or "desconhecido"
+    cpuinfo = Path("/proc/cpuinfo")
+    if cpuinfo.is_file():
+        try:
+            for linha in cpuinfo.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if linha.lower().startswith("model name"):
+                    partes = linha.split(":", 1)
+                    if len(partes) == 2 and partes[1].strip():
+                        cpu_modelo = partes[1].strip()
+                        break
+        except OSError:
+            pass
+
+    gpu_disponivel = False
+    gpu_nome = "CPU (sem GPU CUDA)"
+    torch_versao: str | None = None
+    try:
+        import torch
+
+        torch_versao = getattr(torch, "__version__", None)
+        if torch.cuda.is_available():
+            gpu_disponivel = True
+            gpu_nome = str(torch.cuda.get_device_name(0))
+    except (ImportError, RuntimeError):
+        pass
+
+    hardware_resumo = f"GPU: {gpu_nome}" if gpu_disponivel else f"CPU: {cpu_modelo}"
+    return {
+        "data_hora_iso": agora.isoformat(timespec="seconds"),
+        "data": agora.strftime("%Y-%m-%d"),
+        "hora": agora.strftime("%H:%M:%S"),
+        "sistema_operacional": platform.platform(),
+        "python_versao": platform.python_version(),
+        "cpu_modelo": cpu_modelo,
+        "cpu_nucleos_logicos": os.cpu_count(),
+        "gpu_disponivel": gpu_disponivel,
+        "gpu_nome": gpu_nome,
+        "torch_versao": torch_versao,
+        "hardware_resumo": hardware_resumo,
+    }
+
+
 def resumir(medicoes: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Calcula média, desvio padrão, mínimo e máximo por identificador."""
+    """Calcula estatísticas descritivas, percentis (p50, p95, p99) e FPS por identificador."""
     grupos: dict[str, list[float]] = {}
 
     for medicao in medicoes:
@@ -165,14 +237,21 @@ def resumir(medicoes: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
 
     resumo = []
     for identificador, tempos in grupos.items():
+        ordenados = sorted(tempos)
+        media = statistics.mean(ordenados)
+        fps = (1000.0 / media) if media > 0.0 else 0.0
         resumo.append({
             "identificador": identificador,
-            "n": len(tempos),
-            "media_ms": round(statistics.mean(tempos), 4),
-            "desvio_padrao_ms": round(statistics.stdev(tempos), 4)
-            if len(tempos) > 1 else 0.0,
-            "min_ms": round(min(tempos), 4),
-            "max_ms": round(max(tempos), 4),
+            "n": len(ordenados),
+            "media_ms": round(media, 4),
+            "desvio_padrao_ms": round(statistics.stdev(ordenados), 4)
+            if len(ordenados) > 1 else 0.0,
+            "min_ms": round(ordenados[0], 4),
+            "p50_ms": round(_calcular_percentil(ordenados, 50.0), 4),
+            "p95_ms": round(_calcular_percentil(ordenados, 95.0), 4),
+            "p99_ms": round(_calcular_percentil(ordenados, 99.0), 4),
+            "max_ms": round(ordenados[-1], 4),
+            "fps": round(fps, 2),
         })
 
     return resumo

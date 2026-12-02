@@ -17,6 +17,8 @@ Este benchmark mede o custo de inferência de modelos individuais e de variantes
 - `benchmark_placas.py`: adaptador específico do pipeline de placas deste projeto.
 - `adapter_exemplo.py`: modelo mínimo de adaptador para outro projeto ou pipeline.
 - `tests/test_core.py`: testes unitários da camada neutra.
+- `experimentos/`: scripts isolados específicos do projeto para estudos empíricos (ex.: resolução `imgsz` por etapa e Fronteira de Pareto) com metadados científicos declarados e exportação em CSV + JSON.
+- `resultados_experimentos/`: artefatos reprodutíveis em `.csv` e `metadados.json` gerados pelos scripts de `experimentos/` para embasar tabelas e gráficos do TCC/artigo.
 - `benchmark_results/`: resultados existentes das execuções específicas deste projeto.
 
 Os diretórios temporários `__pycache__/` e `benchmark_test_results/` não fazem parte da documentação nem do repositório.
@@ -48,7 +50,8 @@ Cada método deve devolver um dicionário no qual a chave é o identificador da 
 - medição de variantes de sistemas;
 - embaralhamento por seed;
 - alternância opcional da ordem das variantes;
-- resumo com quantidade, média, desvio padrão, mínimo e máximo;
+- resumo com quantidade, média, desvio padrão, mínimo, percentis (`p50`, `p95`, `p99`), máximo e taxa estimada (`fps`);
+- coleta neutra de metadados de ambiente (`coletar_metadados_ambiente()` com data, hora, CPU, GPU CUDA e versões de runtime);
 - exportação para CSV e JSON.
 
 Nenhuma função do núcleo precisa conhecer o formato interno do pipeline ou os nomes das classes visuais do projeto.
@@ -74,7 +77,7 @@ O adaptador pode medir a inferência individual dos modelos e o pipeline complet
 4. Cada execução é sincronizada com CUDA antes e depois da medição, quando disponível.
 5. Os modelos ou variantes são embaralhados por repetição usando uma seed configurável.
 6. Execuções com erro são registradas no campo `erro` e excluídas das estatísticas.
-7. Média, desvio padrão, mínimo e máximo são calculados por identificador.
+7. Média, desvio padrão, mínimo, percentis (`p50_ms`, `p95_ms`, `p99_ms`), máximo e `fps` são calculados por identificador.
 
 O embaralhamento reduz efeitos sistemáticos de ordem, temperatura, frequência da GPU e deriva temporal. O desvio padrão considera apenas as repetições válidas.
 
@@ -115,8 +118,8 @@ Nesse modo, o core carrega o adaptador, obtém os modelos individuais e, quando 
 Por padrão, o benchmark neutro gera:
 
 - `raw_measurements.csv`: identificador, rodada, ordem, tempo e erro de cada execução;
-- `summary.csv`: quantidade, média, desvio padrão, mínimo e máximo por identificador;
-- `summary.json`: configuração e resultados consolidados.
+- `summary.csv`: identificador, `n`, média, desvio padrão, mínimo, percentis (`p50_ms`, `p95_ms`, `p99_ms`), máximo e `fps`;
+- `summary.json`: metadados do ambiente/duração (`metadata`), configuração e resultados consolidados.
 
 Os resultados específicos históricos do projeto permanecem em `Benchmark/benchmark_results/`. Os arquivos incluem medições brutas, resumos, comparação YOLO/HSV e resultados end-to-end.
 

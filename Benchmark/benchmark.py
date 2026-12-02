@@ -8,11 +8,13 @@ fornecer os modelos e as funções executáveis para este benchmark.
 
 import importlib.util
 import argparse
+import time
 from pathlib import Path
 
 from ultralytics import YOLO
 
 from core import (
+    coletar_metadados_ambiente,
     medir_modelos_individuais,
     medir_variantes,
     resumir,
@@ -61,6 +63,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output", type=Path, default=Path("benchmark_results"))
     args = parser.parse_args()
+    inicio_benchmark = time.perf_counter()
 
     if args.repetitions < 1:
         parser.error("--repetitions deve ser >= 1")
@@ -149,6 +152,9 @@ def main() -> None:
         ))
 
     resumo = resumir(medicoes)
+    duracao_execucao_s = round(time.perf_counter() - inicio_benchmark, 3)
+    metadados_ambiente = coletar_metadados_ambiente()
+    metadados_ambiente["duracao_execucao_s"] = duracao_execucao_s
     args.output.mkdir(parents=True, exist_ok=True)
 
     salvar_csv(
@@ -159,12 +165,24 @@ def main() -> None:
     salvar_csv(
         args.output / "summary.csv",
         resumo,
-        ["identificador", "n", "media_ms", "desvio_padrao_ms", "min_ms", "max_ms"],
+        [
+            "identificador",
+            "n",
+            "media_ms",
+            "desvio_padrao_ms",
+            "min_ms",
+            "p50_ms",
+            "p95_ms",
+            "p99_ms",
+            "max_ms",
+            "fps",
+        ],
     )
 
     salvar_json(
         args.output / "summary.json",
         {
+            "metadata": metadados_ambiente,
             "images": [str(caminho) for caminho in imagens],
             "repetitions": args.repetitions,
             "warmup": args.warmup,
