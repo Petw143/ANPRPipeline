@@ -97,3 +97,16 @@ GUIA_ESTUDOS_EMBARCADOS.md
 # Datasets baixados para calibração PTQ (Roboflow)
 Dataset/Quantizacao/
 Dataset/Quantização/
+
+# Projetos LaTeX locais (versionar somente PDFs finais)
+ACDSA/_ACDSA_2027__Pipeline_License_Plate/
+TCC02/ECO_artigo_TCC02/*
+!TCC02/ECO_artigo_TCC02/access.pdf
+*.aux
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.out
+*.synctex.gz
+*.toc
