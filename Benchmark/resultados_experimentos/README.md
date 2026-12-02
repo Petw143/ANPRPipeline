@@ -1,0 +1,14 @@
+# Resultados Reprodutíveis dos Experimentos (`Benchmark/experimentos/`)
+
+Este diretório armazena os resultados tabulares (`.csv`) e metadados científicos (`metadados.json`) gerados pelos benchmarks isolados em `Benchmark/experimentos/`, com rastreabilidade completa (data/hora, CPU, GPU, versões Python/PyTorch/Ultralytics, git commit, duração total da execução, objetivo, justificativa e metodologia) para uso direto no TCC e no artigo (`ACDSA/`).
+
+## Experimentos já consolidados
+
+| Pasta | Experimento | Script gerador | Arquivos gerados |
+| :--- | :--- | :--- | :--- |
+| `c4_01_resolucoes/` | Estudo empírico de resoluções `imgsz` por etapa (`172` imagens) | `Benchmark/experimentos/avaliar_resolucoes.py` | `geometria_crops.csv`, `sweep_classificacao.csv`, `sweep_ocr.csv`, `sweep_deteccao.csv`, `combinacoes_e2e.csv`, `metadados.json` |
+| `c4_02_pareto/` | Fronteira de Pareto (`24` configs: `M/S/N × yolo/hsv × 640/416/320` × `172` imgs) | `Benchmark/experimentos/avaliar_pareto.py` | `pareto_resultados.csv`, `pareto_fronteira.csv`, `metadados.json` |
+
+## Pendências planejadas (`[CX-02]` no `TODO.md`)
+
+Os experimentos anteriores à padronização desta pasta — linha de base `.pt` FP32 (`[C2-02]`), comparativo de pré-processamento nos 20 crops de calibração (`[C3-01]`) e avaliação quantizada ONNX/TensorRT (`[C3-02]` + `[CX-01]`) — deverão ser consolidados aqui após reexecução com os futuros scripts/rodadas em GPU NVIDIA.

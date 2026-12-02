@@ -1,0 +1,41 @@
+{
+  "experimento_id": "c4_01_resolucoes",
+  "script_origem": "Benchmark/experimentos/avaliar_resolucoes.py",
+  "objetivo": "Avaliar empiricamente o impacto da resolução de entrada (`imgsz`) em cada etapa do pipeline (detecção, classificação Mercosul/Antigo e OCR), cruzando geometria real dos crops com acurácia, latência e FLOPs relativos $(r/r_0)^2$.",
+  "justificativa_cientifica": "Inferir crops de ~320×148 px com imgsz_ocr=640 força reamostragem artificial 2× (4× mais pixels/FLOPs), enquanto reduzir demais a detecção ou o classificador pode apagar placas pequenas ou a faixa azul do Mercosul. A medição controlada por etapa fundamenta objetivamente a escolha da resolução de cada estágio no artigo.",
+  "metodologia": "Estudo one-factor-at-a-time (OFAT) nas 172 imagens de Dataset/Test/ (.pt FP32 M-N-M-M, modo_embarcado=True) com warmup prévio por ponto: (1) caracterização geométrica dos 170 crops crus vs. pós-upscale; (2) sweep cls [320,224,160,128]; (3) sweep ocr [640,512,416,320,256] separado em Mercosul vs. Antigo; (4) sweep det [640,512,416,320]; (5) validação direta end-to-end das combinações candidatas via pipeline.processar_placa().",
+  "execucao": {
+    "data_hora": "2026-12-01 22:46:24",
+    "data": "2026-12-01",
+    "hora": "22:46:24",
+    "duracao_execucao_s": 1079.09
+  },
+  "ambiente": {
+    "sistema_operacional": "Linux-7.2.15-300.fc45.x86_64-x86_64-with-glibc2.44",
+    "python_versao": "3.10.22",
+    "torch_versao": "2.14.1+cpu",
+    "ultralytics_versao": "8.4.67",
+    "cpu_modelo": "AMD Ryzen 5 PRO 4650U with Radeon Graphics",
+    "cpu_nucleos_logicos": 12,
+    "gpu_disponivel": false,
+    "gpu_nome": "CPU (sem GPU CUDA)",
+    "hardware_resumo": "CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics",
+    "git_commit": "9420719"
+  },
+  "parametros": {
+    "diretorio_imagens": "Dataset/Test",
+    "device": "cpu",
+    "formato": "pt",
+    "origem_conversao": "/home/pedrohenrique147/.gemini/antigravity/brain/62caa8dc-67ef-4c59-95fc-28264b411795/scratch/estudo_resolucoes_c401.json"
+  },
+  "origem_dados": {
+    "placas_detectadas_det640": 170,
+    "submetidas_upscale_pct": 78.2,
+    "etapas_avaliadas": [
+      "classificacao",
+      "ocr",
+      "deteccao",
+      "combinacoes_e2e"
+    ]
+  }
+}

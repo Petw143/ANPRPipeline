@@ -1,0 +1,6 @@
+imgsz,ocr_ok,ocr_pct_172,mercosul_ok,mercosul_pct,antigo_ok,antigo_pct,validas_regex,regex_pct,conf_media,latencia_media_ms,latencia_p50_ms,latencia_p95_ms,speedup_etapa,flops_relativos,data_hora,hardware_execucao,gpu_nome,duracao_benchmark_s
+640,109,63.4,62,87.3,47,47.0,123,72.4,0.9063,226.22,204.11,396.91,1.0,1.0,2026-12-01 22:46:24,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),1079.09
+512,103,59.9,61,85.9,42,42.0,112,65.9,0.902,156.04,142.73,255.88,1.45,0.64,2026-12-01 22:46:24,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),1079.09
+416,94,54.7,62,87.3,32,32.0,104,61.2,0.9014,128.38,114.73,203.01,1.76,0.423,2026-12-01 22:46:24,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),1079.09
+320,93,54.1,60,84.5,33,33.0,103,60.6,0.8889,93.24,86.18,141.73,2.43,0.25,2026-12-01 22:46:24,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),1079.09
+256,72,41.9,58,81.7,14,14.0,83,48.8,0.8433,71.88,66.84,106.5,3.15,0.16,2026-12-01 22:46:24,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),1079.09

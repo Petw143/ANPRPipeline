@@ -1,10 +1,11 @@
 import csv
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts import avaliar_pareto
+from Benchmark.experimentos import avaliar_pareto
 
 
 class AvaliarParetoTests(unittest.TestCase):
@@ -39,11 +40,11 @@ class AvaliarParetoTests(unittest.TestCase):
 
     def test_calcular_fronteira_pareto_identifica_pontos_nao_dominados(self):
         registros = [
-            {"id": "A", "ocr_pct": 63.4, "latencia_media_ms": 620.0},  # fronteira (maior acurácia)
-            {"id": "B", "ocr_pct": 61.0, "latencia_media_ms": 400.0},  # fronteira (equilíbrio)
-            {"id": "C", "ocr_pct": 60.0, "latencia_media_ms": 500.0},  # dominado por B
-            {"id": "D", "ocr_pct": 54.0, "latencia_media_ms": 180.0},  # fronteira (menor latência)
-            {"id": "E", "ocr_pct": 54.0, "latencia_media_ms": 220.0},  # dominado por D (empate acc, pior latência)
+            {"id": "A", "ocr_pct": 63.4, "latencia_media_ms": 620.0},
+            {"id": "B", "ocr_pct": 61.0, "latencia_media_ms": 400.0},
+            {"id": "C", "ocr_pct": 60.0, "latencia_media_ms": 500.0},
+            {"id": "D", "ocr_pct": 54.0, "latencia_media_ms": 180.0},
+            {"id": "E", "ocr_pct": 54.0, "latencia_media_ms": 220.0},
         ]
         res = avaliar_pareto.calcular_fronteira_pareto(registros)
         mapa = {r["id"]: r["na_fronteira_pareto"] for r in res}
@@ -87,10 +88,9 @@ class AvaliarParetoTests(unittest.TestCase):
             chamadas.append((nome, kwargs))
             return respostas[nome]
 
-        with patch("scripts.avaliar_pareto.pipeline.processar_placa", side_effect=fake_processar):
+        with patch("Benchmark.experimentos.avaliar_pareto.pipeline.processar_placa", side_effect=fake_processar):
             reg = avaliar_pareto.avaliar_configuracao(cfg, imagens, rotulos, models_root="Models/V26")
 
-        # 1 warmup + 2 imagens avaliadas
         self.assertEqual(len(chamadas), 3)
         self.assertTrue(chamadas[1][1]["usar_classificacao_cor"])
         self.assertEqual(chamadas[1][1]["imgsz_ocr"], 416)
@@ -105,20 +105,48 @@ class AvaliarParetoTests(unittest.TestCase):
         self.assertEqual(reg["mercosul_ok"], 1)
         self.assertEqual(reg["antigo_ok"], 1)
 
-    def test_salvar_csv_pareto_e_cli_dry_run(self):
+    def test_salvar_pacote_experimento_e_cli_dry_run(self):
         with tempfile.TemporaryDirectory() as tmp:
-            csv_path = Path(tmp) / "pareto.csv"
-            registros = [
-                {col: 1 for col in avaliar_pareto.COLUNAS_CSV},
-            ]
-            registros[0]["preset"] = "M-N-M-M"
-            registros[0]["na_fronteira_pareto"] = True
+            reg_a = {col: 1 for col in avaliar_pareto.COLUNAS_RESULTADOS}
+            reg_a.update({
+                "preset": "M-N-M-M",
+                "modo_classificacao": "yolo",
+                "imgsz_ocr": 640,
+                "ocr_pct": 63.4,
+                "latencia_media_ms": 638.6,
+                "fps": 1.57,
+                "tamanho_modelos_mb": 129.31,
+            })
+            reg_b = dict(reg_a)
+            reg_b.update({
+                "preset": "N-N-N-N",
+                "ocr_pct": 64.0,
+                "latencia_media_ms": 135.5,
+                "fps": 7.38,
+                "tamanho_modelos_mb": 18.61,
+            })
 
-            avaliar_pareto.salvar_csv_pareto(registros, csv_path)
-            with csv_path.open("r", encoding="utf-8") as fp:
+            saidas = avaliar_pareto.salvar_pacote_experimento_pareto(
+                [reg_a, reg_b],
+                output_dir=tmp,
+                duracao_execucao_s=42.5,
+                parametros={"formato": "pt"},
+            )
+
+            with saidas["resultados_csv"].open("r", encoding="utf-8") as fp:
                 linhas = list(csv.DictReader(fp))
-            self.assertEqual(len(linhas), 1)
-            self.assertEqual(linhas[0]["preset"], "M-N-M-M")
+            self.assertEqual(len(linhas), 2)
+            self.assertEqual(linhas[0]["duracao_benchmark_s"], "42.5")
+            self.assertTrue(linhas[0]["gpu_nome"])
+
+            with saidas["fronteira_csv"].open("r", encoding="utf-8") as fp:
+                fronteira = list(csv.DictReader(fp))
+            self.assertEqual(len(fronteira), 2)
+
+            meta = json.loads(saidas["metadados_json"].read_text(encoding="utf-8"))
+            self.assertEqual(meta["experimento_id"], "c4_02_pareto")
+            self.assertTrue(meta["objetivo"])
+            self.assertTrue(meta["justificativa_cientifica"])
 
         codigo = avaliar_pareto.main(["--dry-run"])
         self.assertEqual(codigo, 0)

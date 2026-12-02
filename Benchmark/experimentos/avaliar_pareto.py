@@ -1,38 +1,57 @@
 """
-Avaliação sistemática da Fronteira de Pareto para configurações do ANPRPipeline.
-
-Explora combinações arquiteturais (`M-N-M-M`, `S-N-S-S`, `N-N-S-S`, `N-N-N-N`),
-estratégias de classificação de tipo de placa (`yolo` vs. `hsv` com fallback)
-e resoluções de OCR (`640`, `416`, `320`) nas 172 imagens de teste.
+Benchmark isolado da Fronteira de Pareto para configurações do ANPRPipeline (C4-02).
 """
 
 from __future__ import annotations
 
 import argparse
-import csv
 import gc
 import json
 import logging
-import os
 import resource
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
-PROJETO_RAIZ = Path(__file__).resolve().parent.parent
+PROJETO_RAIZ = Path(__file__).resolve().parents[2]
 if str(PROJETO_RAIZ) not in sys.path:
     sys.path.insert(0, str(PROJETO_RAIZ))
 
 import numpy as np
 
 import pipeline
+from Benchmark.experimentos.metadados_experimento import (
+    COLUNAS_METADADOS_CSV,
+    anexar_colunas_metadados_csv,
+    montar_metadados_experimento,
+    salvar_csv_experimento,
+    salvar_metadados_json,
+)
 from Functions.cache_modelos import limpar_cache
 from Functions.validar_placa_mercosul import corrigir_placa, validar_placa
 from main import (
     carregar_rotulos,
     comparar_modelo_com_rotulo,
     comparar_placa_com_rotulo,
+)
+
+EXPERIMENTO_ID = "c4_02_pareto"
+OBJETIVO = (
+    "Mapear empiricamente a Fronteira de Pareto (Acurácia end-to-end vs. Latência/Tamanho) "
+    "cruzando combinações arquiteturais (M-N-M-M, S-N-S-S, N-N-S-S, N-N-N-N), modos de "
+    "classificação (YOLO vs. HSV + fallback) e resoluções de OCR (640, 416, 320)."
+)
+JUSTIFICATIVA_CIENTIFICA = (
+    "Modelos maiores (Medium) nem sempre maximizam o custo-benefício em hardware embarcado "
+    "(Jetson Orin Nano / Raspberry Pi 5). Medir toda a grade fatorial nas 172 imagens "
+    "identifica pontos não-dominados e quantifica o impacto real do classificador HSV e "
+    "da correção posicional Regex conforme a capacidade da rede diminui."
+)
+METODOLOGIA = (
+    "Avaliação fatorial completa 4×2×3 (24 configurações) nas 172 imagens de Dataset/Test/ "
+    "com modo_embarcado=True, warmup prévio em imagens[0] antes da cronometragem, limpeza de "
+    "cache entre presets e análise por classe (Mercosul vs. Antigo) + resgate por Regex."
 )
 
 MAPA_TAMANHOS = {
@@ -54,7 +73,7 @@ ARQUIVOS_FAMILIA = {
     "renavam": "renavam.pt",
 }
 
-COLUNAS_CSV = [
+COLUNAS_RESULTADOS = [
     "preset",
     "modo_classificacao",
     "imgsz_deteccao",
@@ -93,6 +112,7 @@ COLUNAS_CSV = [
     "ram_rss_mb",
     "na_fronteira_pareto",
 ]
+COLUNAS_CSV = COLUNAS_RESULTADOS + COLUNAS_METADADOS_CSV
 
 
 def resolver_caminhos_preset(
@@ -100,10 +120,7 @@ def resolver_caminhos_preset(
     models_root: str | Path = "Models/V26",
     formato: str = "pt",
 ) -> dict[str, str]:
-    """
-    Resolve os 4 caminhos de modelo a partir de um preset (`DET-CLS-MERC-REN`),
-    convertendo para o sufixo de formato solicitado (`pt`, `onnx`, `engine`, `ncnn`).
-    """
+    """Resolve os 4 caminhos de modelo a partir de um preset (`DET-CLS-MERC-REN`)."""
     partes = [p.strip().upper() for p in str(preset).split("-") if p.strip()]
     if len(partes) != 4:
         raise ValueError(
@@ -405,35 +422,102 @@ def avaliar_configuracao(
 
 def salvar_csv_pareto(registros: list[dict[str, Any]], caminho_csv: str | Path) -> Path:
     """Salva os resultados da grade em CSV padronizado."""
-    destino = Path(caminho_csv)
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    with destino.open("w", newline="", encoding="utf-8") as fp:
-        writer = csv.DictWriter(fp, fieldnames=COLUNAS_CSV)
-        writer.writeheader()
-        for item in registros:
-            writer.writerow({col: item.get(col, "") for col in COLUNAS_CSV})
-    return destino
+    return salvar_csv_experimento(registros, COLUNAS_CSV, caminho_csv)
 
 
-def salvar_json_pareto(
-    metadados: dict[str, Any],
+def salvar_pacote_experimento_pareto(
     registros: list[dict[str, Any]],
-    caminho_json: str | Path,
-) -> Path:
-    """Salva os metadados e todos os registros da avaliação em JSON."""
-    destino = Path(caminho_json)
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "metadados": metadados,
-        "resultados": registros,
+    output_dir: str | Path,
+    duracao_execucao_s: float,
+    parametros: dict[str, Any],
+    data_hora_sobrescrita: str | None = None,
+    caminho_csv_legado: str | Path | None = None,
+    caminho_json_legado: str | Path | None = None,
+) -> dict[str, Path]:
+    """
+    Salva o pacote padronizado completo (`pareto_resultados.csv`, `pareto_fronteira.csv`
+    e `metadados.json`) e opcionalmente espelha em caminhos legados.
+    """
+    registros_pareto = calcular_fronteira_pareto(registros)
+    fronteira = sorted(
+        [
+            r for r in registros_pareto
+            if r["na_fronteira_pareto"] or (r["preset"] == "M-N-M-M" and r["modo_classificacao"] == "yolo" and r["imgsz_ocr"] == 640)
+        ],
+        key=lambda x: x["latencia_media_ms"],
+    )
+
+    metadados = montar_metadados_experimento(
+        experimento_id=EXPERIMENTO_ID,
+        script_origem="Benchmark/experimentos/avaliar_pareto.py",
+        objetivo=OBJETIVO,
+        justificativa=JUSTIFICATIVA_CIENTIFICA,
+        metodologia=METODOLOGIA,
+        duracao_execucao_s=duracao_execucao_s,
+        parametros=parametros,
+        origem_dados={
+            "configs_avaliadas": len(registros_pareto),
+            "pontos_fronteira_pareto": [
+                {
+                    "preset": r["preset"],
+                    "modo_classificacao": r["modo_classificacao"],
+                    "imgsz_ocr": r["imgsz_ocr"],
+                    "ocr_pct": r["ocr_pct"],
+                    "latencia_media_ms": r["latencia_media_ms"],
+                    "fps": r["fps"],
+                    "tamanho_modelos_mb": r["tamanho_modelos_mb"],
+                }
+                for r in registros_pareto if r["na_fronteira_pareto"]
+            ],
+        },
+        data_hora_sobrescrita=data_hora_sobrescrita,
+    )
+
+    linhas_resultados = anexar_colunas_metadados_csv(registros_pareto, metadados)
+    linhas_fronteira = anexar_colunas_metadados_csv(fronteira, metadados)
+
+    pasta = Path(output_dir)
+    caminhos_salvos = {
+        "resultados_csv": salvar_csv_pareto(linhas_resultados, pasta / "pareto_resultados.csv"),
+        "fronteira_csv": salvar_csv_pareto(linhas_fronteira, pasta / "pareto_fronteira.csv"),
+        "metadados_json": salvar_metadados_json(metadados, pasta / "metadados.json"),
     }
-    destino.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
-    return destino
+    if caminho_csv_legado:
+        caminhos_salvos["csv_legado"] = salvar_csv_pareto(linhas_resultados, caminho_csv_legado)
+    if caminho_json_legado:
+        payload = {"metadados": metadados, "resultados": linhas_resultados}
+        salvar_metadados_json(payload, caminho_json_legado)
+        caminhos_salvos["json_legado"] = Path(caminho_json_legado)
+    return caminhos_salvos
+
+
+def converter_json_para_resultados(
+    caminho_json_origem: str | Path,
+    output_dir: str | Path,
+) -> dict[str, Path]:
+    """Converte um JSON já coletado de C4-02 para o formato padronizado CSV + `metadados.json`."""
+    origem = Path(caminho_json_origem)
+    dados = json.loads(origem.read_text(encoding="utf-8"))
+    meta_orig = dados.get("metadados", {})
+    resultados = dados.get("resultados", [])
+    return salvar_pacote_experimento_pareto(
+        registros=resultados,
+        output_dir=output_dir,
+        duracao_execucao_s=float(meta_orig.get("duracao_parcial_s", 0.0)),
+        parametros={
+            "formato": meta_orig.get("formato", "pt"),
+            "device": meta_orig.get("device", "cpu"),
+            "diretorio_imagens": meta_orig.get("diretorio_imagens", "Dataset/Test"),
+            "total_imagens": meta_orig.get("total_imagens", 172),
+            "origem_conversao": str(origem),
+        },
+        data_hora_sobrescrita=meta_orig.get("data"),
+    )
 
 
 def criar_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Avaliação sistemática da Fronteira de Pareto do ANPRPipeline (C4-02)."
+        description="Benchmark isolado da Fronteira de Pareto do ANPRPipeline (C4-02)."
     )
     parser.add_argument(
         "--presets",
@@ -506,14 +590,24 @@ def criar_parser() -> argparse.ArgumentParser:
         help="Limiar de confiança da classificação por cor HSV antes do fallback YOLO (padrão: 0.8).",
     )
     parser.add_argument(
+        "--output-dir",
+        default="Benchmark/resultados_experimentos/c4_02_pareto",
+        help="Diretório de saída padronizado (CSVs + metadados.json).",
+    )
+    parser.add_argument(
         "--output-csv",
-        default="Benchmark/benchmark_test_results/pareto_c402.csv",
-        help="Caminho de saída do CSV resumo.",
+        default=None,
+        help="Caminho opcional adicional para espelhar o CSV completo.",
     )
     parser.add_argument(
         "--output-json",
-        default="Benchmark/benchmark_test_results/pareto_c402.json",
-        help="Caminho de saída do JSON detalhado.",
+        default=None,
+        help="Caminho opcional adicional para espelhar o JSON completo.",
+    )
+    parser.add_argument(
+        "--converter-json",
+        default=None,
+        help="Converte um JSON já coletado para CSV + metadados.json sem reexecutar inferência.",
     )
     parser.add_argument(
         "--dry-run",
@@ -527,6 +621,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = criar_parser()
     args = parser.parse_args(argv)
 
+    if args.converter_json:
+        saidas = converter_json_para_resultados(args.converter_json, args.output_dir)
+        print(f"[PARETO] JSON convertido para formato padronizado em {args.output_dir}: {list(saidas.values())}")
+        return 0
+
     grade = gerar_grade_experimentos(
         presets=args.presets,
         modos=args.modos,
@@ -536,7 +635,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     if args.dry_run:
-        print(f"[DRY-RUN] {len(grade)} configurações planejadas:")
+        print(f"[DRY-RUN] {len(grade)} configurações planejadas -> {args.output_dir}:")
         for idx, cfg in enumerate(grade, 1):
             caminhos = resolver_caminhos_preset(
                 cfg["preset"],
@@ -563,6 +662,18 @@ def main(argv: list[str] | None = None) -> int:
     t_global = time.perf_counter()
     registros: list[dict[str, Any]] = []
     preset_anterior: str | None = None
+    parametros = {
+        "presets": args.presets,
+        "modos": args.modos,
+        "imgsz_ocr": args.imgsz_ocr,
+        "imgsz_deteccao": args.imgsz_deteccao,
+        "imgsz_classificacao": args.imgsz_classificacao,
+        "formato": args.formato,
+        "device": args.device,
+        "diretorio_imagens": str(args.diretorio),
+        "total_imagens": len(imagens),
+        "limiar_cor": args.limiar_cor,
+    }
 
     for idx, cfg in enumerate(grade, 1):
         if cfg["preset"] != preset_anterior:
@@ -580,19 +691,15 @@ def main(argv: list[str] | None = None) -> int:
             limiar_confianca_cor=args.limiar_cor,
         )
         registros.append(reg)
-        registros_pareto = calcular_fronteira_pareto(registros)
-        metadados = {
-            "data": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "formato": args.formato,
-            "device": args.device,
-            "diretorio_imagens": str(args.diretorio),
-            "total_imagens": len(imagens),
-            "configs_concluidas": len(registros_pareto),
-            "configs_planejadas": len(grade),
-            "duracao_parcial_s": round(time.perf_counter() - t_global, 2),
-        }
-        salvar_csv_pareto(registros_pareto, args.output_csv)
-        salvar_json_pareto(metadados, registros_pareto, args.output_json)
+        duracao_parcial = time.perf_counter() - t_global
+        salvar_pacote_experimento_pareto(
+            registros=registros,
+            output_dir=args.output_dir,
+            duracao_execucao_s=duracao_parcial,
+            parametros=parametros,
+            caminho_csv_legado=args.output_csv,
+            caminho_json_legado=args.output_json,
+        )
 
         print(
             f"  [{idx:2d}/{len(grade)}] {reg['preset']:7s} | {reg['modo_classificacao']:4s} | "
