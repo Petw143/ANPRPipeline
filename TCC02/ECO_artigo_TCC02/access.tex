@@ -286,7 +286,7 @@ Treino / Validação ($80/20$) &
 \texttt{RENAVAM\_Chars} (Roboflow v3) &
 OCR de caracteres legado &
 Treino / Validação ($80/20$) &
-36 alfanuméricas &
+34 alfanuméricas (sem I/O) &
 1.528 &
 1.528 \\
 \bottomrule
@@ -324,15 +324,189 @@ Os modelos individuais de treinamento são avaliados por Precisão, Revocação,
 Todas as implementações do pipeline modular, testes unitários automatizados, ferramentas de exportação e quantização, scripts de experimentos reprodutíveis e resultados tabulares consolidados encontram-se disponíveis em repositório público no GitHub para verificação e replicação (\url{https://github.com/Petw143/ANPRPipeline}).% TODO(T6-12): vincular \cite{anprpipeline_repo} após descomentar referencias.bib
 
 % ====================================================================
-% SEÇÃO IV — RESULTADOS E DISCUSSÃO (Esqueleto a ser preenchido em T6-08 a T6-10)
+% SEÇÃO IV — RESULTADOS E DISCUSSÃO (Parte 1: IV-A e IV-B redigidas em T6-08)
 % ====================================================================
 \section{Resultados e Discussão}
 \label{sec:results}
-% Subseções planejadas: IV-A Modelos Individuais e Latência em GPU; IV-B Desempenho E2E;
-% IV-C Ponto Ótimo do Limiar HSV; IV-D Ablação imgsz e Fronteira de Pareto;
-% IV-E Quantização PTQ (FP16/INT8 Seletivo); IV-F Pipeline vs. YOLO26-OCR;
-% IV-G Recomendações Embarcadas, Limitações e Trabalhos Futuros (incl. K-Fold).
-Os resultados experimentais em GPU, no conjunto independente de 172 imagens, na ablação de resolução, na quantização PTQ e no comparativo com YOLO26-OCR serão consolidados após a conclusão dos experimentos pendentes.
+
+\subsection{Avaliação de Escalas do YOLO26 e Latência na Bancada GPU}
+Para fundamentar a escolha arquitetural inicial dos quatro módulos baseados em redes neurais, as cinco escalas da família YOLO26 (Nano, Small, Medium, Large e Extra Large) foram avaliadas nos conjuntos de validação e na bancada GPU com NVIDIA RTX 5090 (\cite{hardware}), distinguindo essa caracterização inicial das medições subsequentes em CPU embarcada simulada (Subseções~IV-B a~IV-F). A Tabela~\ref{tab:model_performance} sintetiza Precisão, Revocação, $\mathrm{mAP}_{50}$ e $\mathrm{mAP}_{50\text{--}95}$ para os três detectores e a perda de validação para o classificador de padrão.
+
+\begin{table*}[!t]
+\centering
+\caption{Desempenho na Validação das Cinco Escalas YOLO26 nos Estágios Supervisionados (Precisão / Revocação / $\mathrm{mAP}_{50}$ / $\mathrm{mAP}_{50\text{--}95}$ e Perda de Classificação)}
+\label{tab:model_performance}
+\renewcommand{\arraystretch}{1.14}
+\setlength{\tabcolsep}{5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Escala} &
+\textbf{Detecção Veículo/Placa} &
+\textbf{Caracteres Mercosul} &
+\textbf{Caracteres Legado (RENAVAM)} &
+\textbf{Perda Classif.} \\
+\midrule
+YOLO26n &
+0,9910 / 0,9781 / 0,9942 / 0,9397 &
+0,9549 / 0,9362 / 0,9738 / 0,8615 &
+0,9699 / 0,9588 / 0,9891 / 0,9173 &
+0,0033 \\
+YOLO26s &
+0,9942 / 0,9976 / \textbf{0,9950} / 0,9415 &
+0,9742 / 0,9639 / 0,9765 / 0,8637 &
+0,9867 / 0,9783 / 0,9936 / 0,9360 &
+0,0071 \\
+YOLO26m &
+0,9925 / 0,9828 / \textbf{0,9950} / \textbf{0,9522} &
+\textbf{0,9800} / \textbf{0,9759} / \textbf{0,9809} / \textbf{0,8721} &
+\textbf{0,9938} / 0,9854 / 0,9937 / 0,9460 &
+\textbf{0,0012} \\
+YOLO26l &
+0,9945 / \textbf{1,0000} / \textbf{0,9950} / 0,9487 &
+0,9720 / 0,9611 / 0,9794 / 0,8664 &
+0,9886 / 0,9917 / \textbf{0,9947} / 0,9521 &
+0,0038 \\
+YOLO26x &
+\textbf{0,9961} / 0,9985 / \textbf{0,9950} / 0,9450 &
+0,9759 / 0,9664 / 0,9788 / 0,8668 &
+0,9914 / \textbf{0,9921} / 0,9946 / \textbf{0,9532} &
+0,0090 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+Observa-se na Tabela~\ref{tab:model_performance} que a detecção conjunta veículo--placa permaneceu estável em todas as escalas ($\mathrm{mAP}_{50} > 0,994$), com a variante \texttt{YOLO26m} alcançando o maior $\mathrm{mAP}_{50\text{--}95}$ tanto na localização ($0,9522$) quanto no reconhecimento de caracteres Mercosul ($0,8721$, liderando todas as quatro métricas desse estágio) e a menor perda de validação na classificação ($0,0012$). Para caracteres do padrão legado, variantes mais profundas (\texttt{YOLO26l} e \texttt{YOLO26x}) produziram ganhos marginais de $\mathrm{mAP}_{50\text{--}95}$ ($0,9521$ e $0,9532$ contra $0,9460$ do \texttt{YOLO26m}), porém às custas de um salto acentuado no tempo de inferência individual medido na GPU RTX 5090, conforme reportado na Tabela~\ref{tab:model_latency}.
+
+\begin{table*}[!t]
+\centering
+\caption{Latência Média Individual dos Modelos YOLO26 na GPU NVIDIA RTX 5090 ($\text{média} \pm \text{desvio padrão}$, $\text{ms}$)}
+\label{tab:model_latency}
+\renewcommand{\arraystretch}{1.14}
+\setlength{\tabcolsep}{7pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Estágio do Pipeline} &
+\textbf{Nano (N)} &
+\textbf{Small (S)} &
+\textbf{Medium (M)} &
+\textbf{Large (L)} &
+\textbf{Extra Large (X)} \\
+\midrule
+Detecção Veículo / Placa &
+$21,64 \pm 2,70$ &
+$41,59 \pm 5,28$ &
+$94,58 \pm 14,14$ &
+$123,78 \pm 17,83$ &
+$228,28 \pm 39,03$ \\
+Caracteres Mercosul &
+$20,10 \pm 5,69$ &
+$32,27 \pm 9,28$ &
+$55,26 \pm 10,55$ &
+$69,54 \pm 12,62$ &
+$128,89 \pm 30,54$ \\
+Caracteres Legado &
+$15,53 \pm 2,66$ &
+$26,39 \pm 4,97$ &
+$52,16 \pm 11,09$ &
+$66,38 \pm 12,57$ &
+$121,76 \pm 22,54$ \\
+Classificador de Padrão &
+$7,91 \pm 1,83$ &
+$11,34 \pm 2,31$ &
+$18,75 \pm 3,07$ &
+$24,17 \pm 4,07$ &
+$40,24 \pm 5,45$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+A Tabela~\ref{tab:classifier_latency} compara o custo computacional da classificação exclusivamente neural contra a estratégia híbrida (heurística HSV com \emph{fallback} YOLO) nas configurações homogêneas e na arquitetura mista \texttt{M-N-M-M} (\texttt{Medium} na detecção e nos dois OCRs especializados; \texttt{Nano} na classificação). Na etapa isolada, a heurística HSV consumiu apenas $0,39 \pm 0,19\text{ ms}$ por recorte frente a $7,91$--$40,24\text{ ms}$ dos classificadores YOLO26, correspondendo a reduções entre $95,12\%$ e $99,04\%$. No fluxo completo de ponta a ponta em GPU, a abordagem híbrida reduziu a latência média entre $5,34\%$ e $12,70\%$; na configuração de referência \texttt{M-N-M-M}, o HSV resolveu $90\%$ das classificações na amostra cronometrada e reduziu o tempo médio por imagem em $5,39\%$ ($150,61 \pm 15,50\text{ ms}$ contra $142,50 \pm 13,16\text{ ms}$). A combinação \texttt{M-N-M-M} estabeleceu, portanto, a linha de base de alta capacidade em GPU antes da investigação de compactação para borda.
+
+\begin{table*}[!t]
+\centering
+\caption{Comparativo de Latência na GPU NVIDIA RTX 5090 Entre Classificação Neural (YOLO) e Estratégia Híbrida (HSV + \emph{Fallback}) ($\text{média} \pm \text{desvio padrão}$, $\text{ms}$)}
+\label{tab:classifier_latency}
+\renewcommand{\arraystretch}{1.14}
+\setlength{\tabcolsep}{6pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+& \multicolumn{3}{c}{\textbf{Estágio de Classificação ($\text{ms}$ / recorte)}} &
+\multicolumn{3}{c}{\textbf{Pipeline Ponta a Ponta ($\text{ms}$ / imagem)}} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7}
+\textbf{Configuração} & \textbf{YOLO Puro} & \textbf{HSV} & \textbf{Redução} &
+\textbf{YOLO Puro} & \textbf{HSV Híbrido} & \textbf{Redução} \\
+\midrule
+Nano (N) &
+$7,91 \pm 1,83$ &
+$0,39 \pm 0,19$ &
+$95,12\%$ &
+$58,10 \pm 9,90$ &
+$52,61 \pm 5,07$ &
+$9,44\%$ \\
+Small (S) &
+$11,34 \pm 2,31$ &
+$0,39 \pm 0,19$ &
+$96,60\%$ &
+$87,00 \pm 12,70$ &
+$75,98 \pm 7,81$ &
+$12,67\%$ \\
+Medium (M) &
+$18,75 \pm 3,07$ &
+$0,39 \pm 0,19$ &
+$97,94\%$ &
+$155,39 \pm 12,00$ &
+$147,09 \pm 5,87$ &
+$5,34\%$ \\
+Large (L) &
+$24,17 \pm 4,07$ &
+$0,39 \pm 0,19$ &
+$98,40\%$ &
+$201,01 \pm 13,38$ &
+$175,49 \pm 10,56$ &
+$12,70\%$ \\
+Extra Large (X) &
+$40,24 \pm 5,45$ &
+$0,39 \pm 0,19$ &
+$99,04\%$ &
+$341,70 \pm 24,67$ &
+$311,72 \pm 19,08$ &
+$8,77\%$ \\
+\textbf{Referência (\texttt{M-N-M-M})} &
+$7,91 \pm 1,83$ &
+$0,39 \pm 0,19$ &
+$95,12\%$ &
+$150,61 \pm 15,50$ &
+$142,50 \pm 13,16$ &
+$5,39\%$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\subsection{Desempenho Integrado Ponta a Ponta, Análise por Padrão e Diagnóstico do Gargalo de OCR}
+Na campanha integrada de referência sobre as 172 imagens independentes, sintetizada pelo funil de retenção da Fig.~\ref{fig:funil_resultados}, o estágio inicial localizou e associou corretamente veículo e placa em $167/172$ casos ($97,1\%$), sem aceitar nenhuma associação fora dos limites do veículo. Entre os 167 recortes extraídos, a classificação de padrão atingiu $96,4\%$ de acurácia condicional ($161/167$), e a validação gramatical aceitou $130/167$ sequências ($77,8\%$, incluindo $11$ recuperadas por substituição posicional), das quais $115$ coincidiram exatamente com o gabarito ($88,5\%$ entre as sequências aceitas e $66,9\%$ sob o critério estrito ponta a ponta).
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=0.98\columnwidth]{funil_resultados_pipeline_pt.pdf}
+    \caption{Desempenho acumulado por estágio e retenção de amostras ao longo do pipeline completo sobre o conjunto independente de 172 imagens.}
+    \label{fig:funil_resultados}
+\end{figure}
+% TODO(T6-11): atualizar valores internos de funil_resultados_pipeline_pt.pdf para refletir a versão consolidada final do TCC02
+
+Após a introdução das melhorias de engenharia sem custo neural --- em especial o controle de ampliação proporcional $(320, 100)\text{ px}$ com teto de largura de $640\text{ px}$, a contenção numérica de recorte, a ordenação direta de tensores e o modo embarcado sem escrita em disco --- e a instrumentação na bancada CPU, observou-se ganho consistente nos estágios iniciais: a detecção com validação espacial subiu para $170/172$ ($98,8\%$) na configuração \texttt{M-N-M-M} e $171/172$ ($99,4\%$) com detector Nano, mantendo zero associações falsas fora do veículo, enquanto a classificação condicional manteve-se entre $97,1\%$ e $97,6\%$. Adicionalmente, na amostra de 40 cenas usada para calibrar o pré-processamento, a transição de $(640, 640)$ para $(320, 100)\text{ px}$ elevou os acertos exatos de $67,5\%$ para $70,0\%$ e reduziu a latência média em $9,2\%$ ($738,2$ para $670,0\text{ ms}$ por imagem), ao reativar o filtro bilateral e reduzir em $\approx 36\times$ o volume intermediário de pixels.
+
+A expansão das métricas para o conjunto integral de 172 imagens em CPU permitiu desagregar o desempenho ponta a ponta por padrão veicular, CER, acurácia posicional e ganho exclusivo de Regex. Sob \texttt{ultralytics}~$8.4.14$, a configuração \texttt{M-N-M-M} registrou $109/172$ acertos exatos ($63,4\%$) no modo YOLO e $110/172$ ($64,0\%$, $+9$ placas recuperadas apenas pelo Regex) no modo híbrido HSV, obtendo $62$ a $63/71$ ($87,3\%$ a $88,7\%$) nas placas Mercosul, porém $47/100$ ($47,0\%$) nas placas do padrão antigo. Sob \texttt{ultralytics}~$8.4.225$, a linha de base \texttt{M-N-M-M} obteve $101/172$ ($58,72\%$, com $85,92\%$ no Mercosul, $40,00\%$ no legado, $\mathrm{CER} = 0,2259$, acurácia posicional de $70,60\%$ e $+3$ resgates por Regex), ao passo que o arranjo enxuto \texttt{N-N-N-N} com HSV alcançou $109/172$ ($63,37\%$, com $78,87\%$ no Mercosul, $53,00\%$ no legado, $\mathrm{CER} = 0,1383$, acurácia posicional de $74,79\%$ e $+10$ placas corrigidas exclusivamente pela gramática). As diferenças de poucos pontos percentuais frente à medição inicial de $66,9\%$ decorrem da separação estrita entre cadeia bruta e corrigida, da atualização da biblioteca de inferência e da padronização determinística do pré-processamento sem artefatos de disco.
+
+Essa estratificação revela um diagnóstico objetivo acerca do principal gargalo remanescente do pipeline modular. Como a localização veículo--placa ($98,8\%$--$99,4\%$), a classificação do padrão ($97,1\%$--$97,6\%$) e o reconhecimento específico de placas Mercosul ($85,9\%$--$88,7\%$) atingem patamares elevados mesmo em CPU, a penalização da acurácia global concentra-se fortemente no modelo especialista \texttt{RENAVAM\_Chars} ($40,0\%$--$53,0\%$ nas $100$ placas antigas). A inspeção cruzada entre os metadados de treinamento e os recortes de teste aponta três causas estruturais para essa discrepância: (i) deslocamento de domínio geométrico causado pelo estiramento quadrado ($640 \times 640\text{ px}$) aplicado na preparação do conjunto \texttt{RENAVAM\_Chars} frente à razão de aspecto retangular natural das placas ($\approx 2,4:1$ a $3,1:1$); (ii) vocabulário incompleto de 34 classes que exclui explicitamente os caracteres \texttt{I} e \texttt{O}, sobrecarregando o módulo de substituição sintática quando dígitos sofrem desgaste ou confusão visual; e (iii) menor diversidade de placas cinzas antigas com baixo contraste, sombras parciais e baixa resolução espacial compatíveis com os recortes gerados na saída da Etapa~1.
+
+% TODO(T6-09): Inserir Subseções IV-C (Ponto Ótimo do Limiar HSV) e IV-D (Ablação imgsz e Fronteira de Pareto)
+% e TODO(T6-10): Inserir Subseções IV-E (Quantização PTQ), IV-F (Pipeline vs YOLO26-OCR) e IV-G (Recomendações/Limitações/K-Fold).
 
 \section{Conclusão}
 \label{sec:conclusion}
