@@ -9,8 +9,10 @@ import argparse
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import re
 import shutil
 import sys
+import tempfile
 from typing import Any, Iterable, Sequence
 
 
@@ -512,6 +514,177 @@ def _garantir_metadados_onnx(
         onnx.save(modelo, str(caminho_onnx))
 
 
+def identificar_nos_cabeca_detect(modelo_onnx: Any) -> tuple[str | None, list[str]]:
+    """
+    Identifica o prefixo da cabeça `Detect` (ex.: `/model.23/`) pelo último nó
+    do grafo ONNX e retorna `(prefixo, lista_de_nos_para_excluir)`.
+    """
+    if not getattr(modelo_onnx, "graph", None) or not modelo_onnx.graph.node:
+        return None, []
+    ultimo_nome = modelo_onnx.graph.node[-1].name or ""
+    match = re.match(r"^(/model\.\d+/)", ultimo_nome)
+    if not match:
+        return None, []
+    prefixo = match.group(1)
+    nos = [no.name for no in modelo_onnx.graph.node if (no.name or "").startswith(prefixo)]
+    return prefixo, nos
+
+
+def carregar_imagens_calibracao_yaml(caminho_yaml: str | Path) -> list[Path]:
+    """
+    Carrega os caminhos ordenados de imagens de calibração a partir de um YAML YOLO.
+    """
+    import yaml
+
+    yaml_path = Path(caminho_yaml)
+    if not yaml_path.is_file():
+        raise FileNotFoundError(f"Arquivo YAML de calibração não encontrado: {yaml_path}")
+
+    dados = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or {}
+    base_dir = Path(dados.get("path") or yaml_path.parent)
+    entrada_train = Path(dados.get("train", "images/train"))
+    dir_imagens = entrada_train if entrada_train.is_absolute() else (base_dir / entrada_train)
+
+    if not dir_imagens.is_dir():
+        raise FileNotFoundError(f"Diretório de imagens de calibração não encontrado: {dir_imagens}")
+
+    extensoes = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
+    imagens = sorted(
+        (p for p in dir_imagens.iterdir() if p.is_file() and p.suffix.lower() in extensoes),
+        key=lambda p: p.name.lower(),
+    )
+    if not imagens:
+        raise ValueError(f"Nenhuma imagem encontrada no diretório de calibração: {dir_imagens}")
+    return imagens
+
+
+def _preprocessar_letterbox_onnx(imagem_bgr: Any, imgsz: int) -> Any:
+    """
+    Pré-processa uma imagem BGR com letterbox `(imgsz, imgsz)` (cinza 114), RGB,
+    NCHW e normalização `[0, 1]` em float32 compatível com Ultralytics ONNX.
+    """
+    import cv2
+    import numpy as np
+
+    h, w = imagem_bgr.shape[:2]
+    escala = min(imgsz / max(1, h), imgsz / max(1, w))
+    novo_w = max(1, int(round(w * escala)))
+    novo_h = max(1, int(round(h * escala)))
+    redim = cv2.resize(imagem_bgr, (novo_w, novo_h), interpolation=cv2.INTER_LINEAR)
+
+    pad_w = imgsz - novo_w
+    pad_h = imgsz - novo_h
+    esq = pad_w // 2
+    dir_ = pad_w - esq
+    topo = pad_h // 2
+    baixo = pad_h - topo
+
+    padded = cv2.copyMakeBorder(
+        redim,
+        topo,
+        baixo,
+        esq,
+        dir_,
+        cv2.BORDER_CONSTANT,
+        value=(114, 114, 114),
+    )
+    rgb = cv2.cvtColor(padded, cv2.COLOR_BGR2RGB)
+    tensor = np.ascontiguousarray(rgb.transpose(2, 0, 1), dtype=np.float32) / 255.0
+    return np.expand_dims(tensor, axis=0)
+
+
+def quantizar_onnx_int8_seletivo(
+    caminho_onnx_fp32: str | Path,
+    caminho_saida_int8: str | Path,
+    caminho_yaml_calibracao: str | Path,
+    imgsz: int = 640,
+    excluir_cabeca_detect: bool = True,
+) -> dict[str, Any]:
+    """
+    Aplica quantização estática QDQ INT8 via ONNX Runtime (`Conv`) excluindo os nós
+    da cabeça final `Detect` (ex.: `/model.23/`) para evitar que coordenadas (0..640)
+    e probabilidades pós-Sigmoid (0..1) compartilhem a mesma escala INT8 no Concat.
+    """
+    import cv2
+    import onnx
+    from onnxruntime.quantization import (
+        CalibrationDataReader,
+        QuantFormat,
+        QuantType,
+        quant_pre_process,
+        quantize_static,
+    )
+
+    origem_fp32 = Path(caminho_onnx_fp32)
+    destino_int8 = Path(caminho_saida_int8)
+    imagens = carregar_imagens_calibracao_yaml(caminho_yaml_calibracao)
+
+    modelo_orig = onnx.load(str(origem_fp32))
+    input_name = modelo_orig.graph.input[0].name if modelo_orig.graph.input else "images"
+
+    class _LeitorCalibracao(CalibrationDataReader):
+        def __init__(self, paths: list[Path], nome_entrada: str, tamanho: int) -> None:
+            self.paths = paths
+            self.nome_entrada = nome_entrada
+            self.tamanho = tamanho
+            self.idx = 0
+
+        def get_next(self) -> dict[str, Any] | None:
+            while self.idx < len(self.paths):
+                caminho_img = self.paths[self.idx]
+                self.idx += 1
+                img = cv2.imread(str(caminho_img))
+                if img is None:
+                    continue
+                if self.idx % 50 == 0 or self.idx == len(self.paths):
+                    print(
+                        f"  [CALIBRAÇÃO] {self.idx}/{len(self.paths)} imagens processadas...",
+                        flush=True,
+                    )
+                return {self.nome_entrada: _preprocessar_letterbox_onnx(img, self.tamanho)}
+            return None
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        caminho_prep = Path(tmp_dir) / f"{origem_fp32.stem}_prep.onnx"
+        quant_pre_process(str(origem_fp32), str(caminho_prep), skip_symbolic_shape=True)
+        modelo_prep = onnx.load(str(caminho_prep))
+
+        if excluir_cabeca_detect:
+            prefixo, nos_excluidos = identificar_nos_cabeca_detect(modelo_prep)
+        else:
+            prefixo, nos_excluidos = None, []
+
+        print(
+            f"  [QUANT-SELETIVA] Quantizando Conv (QDQ INT8) com {len(imagens)} imgs | "
+            f"excluídos={len(nos_excluidos)} nós ({prefixo or 'nenhum'})...",
+            flush=True,
+        )
+        leitor = _LeitorCalibracao(imagens, input_name, imgsz)
+        quantize_static(
+            model_input=str(caminho_prep),
+            model_output=str(destino_int8),
+            calibration_data_reader=leitor,
+            quant_format=QuantFormat.QDQ,
+            op_types_to_quantize=["Conv"],
+            nodes_to_exclude=nos_excluidos,
+            activation_type=QuantType.QUInt8,
+            weight_type=QuantType.QInt8,
+        )
+
+    modelo_quant = onnx.load(str(destino_int8))
+    del modelo_quant.metadata_props[:]
+    modelo_quant.metadata_props.extend(modelo_orig.metadata_props)
+    onnx.save(modelo_quant, str(destino_int8))
+
+    return {
+        "metodo": "qdq_seletivo_conv_ort",
+        "excluir_cabeca_detect": bool(excluir_cabeca_detect),
+        "prefixo_cabeca_excluida": prefixo,
+        "nos_excluidos_count": len(nos_excluidos),
+        "imagens_calibracao_usadas": len(imagens),
+    }
+
+
 def _mover_para_diretorio_saida(
     caminho_exportado: Path,
     pasta_destino: Path,
@@ -555,6 +728,7 @@ def exportar_lote(
     workspace: float | None = None,
     device: str | None = None,
     ocr_end2end: bool = False,
+    excluir_cabeca_detect: bool = True,
     padronizar_nomes: bool = False,
     dry_run: bool = False,
     metadados_json: str | Path | None = None,
@@ -677,7 +851,29 @@ def exportar_lote(
                 f"imgsz={imgsz} | precisao={inferir_precisao(args_export)} | "
                 f"end2end={args_export.get('end2end', 'N/A')}"
             )
-            resultado_export = Path(str(modelo.export(**args_export)))
+            info_seletiva: dict[str, Any] | None = None
+            usar_seletiva_detect = (
+                fmt == "onnx"
+                and bool(args_export.get("int8"))
+                and familia != "classification"
+                and excluir_cabeca_detect
+            )
+            if usar_seletiva_detect:
+                args_fp32 = {k: v for k, v in args_export.items() if k != "data"}
+                args_fp32["int8"] = False
+                caminho_fp32 = Path(str(modelo.export(**args_fp32)))
+                destino_int8 = caminho_fp32.with_name(f"{caminho_fp32.stem}_int8.onnx")
+                info_seletiva = quantizar_onnx_int8_seletivo(
+                    caminho_onnx_fp32=caminho_fp32,
+                    caminho_saida_int8=destino_int8,
+                    caminho_yaml_calibracao=args_export["data"],
+                    imgsz=imgsz,
+                    excluir_cabeca_detect=True,
+                )
+                caminho_fp32.unlink(missing_ok=True)
+                resultado_export = destino_int8
+            else:
+                resultado_export = Path(str(modelo.export(**args_export)))
 
             if fmt == "onnx" and resultado_export.is_file():
                 _garantir_metadados_onnx(
@@ -698,6 +894,8 @@ def exportar_lote(
                 )
 
             inspecao = inspecionar_artefato_onnx(resultado_export) if fmt == "onnx" else None
+            if inspecao is not None and info_seletiva is not None:
+                inspecao["quantizacao_seletiva"] = info_seletiva
 
             registro = construir_registro_metadados(
                 familia=familia,
@@ -900,6 +1098,14 @@ def criar_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--quantizar-cabeca-detect",
+        action="store_true",
+        help=(
+            "Desativa a exclusão automática da cabeça Detect na quantização ONNX INT8 "
+            "(volta ao helper padrão do Ultralytics, sujeito a cls_max=0.0)."
+        ),
+    )
+    parser.add_argument(
         "--metadados-json",
         default=None,
         help="Caminho para salvar o JSON com metadados dos modelos exportados.",
@@ -952,6 +1158,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             workspace=args.workspace,
             device=args.device,
             ocr_end2end=args.ocr_end2end,
+            excluir_cabeca_detect=not args.quantizar_cabeca_detect,
             padronizar_nomes=args.padronizar_nomes,
             dry_run=args.dry_run,
             metadados_json=args.metadados_json,

@@ -10,6 +10,8 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from scripts.exportar_modelos import (
     calcular_tamanho_mb,
+    carregar_imagens_calibracao_yaml,
+    identificar_nos_cabeca_detect,
     inspecionar_artefato_onnx,
     main as cli_main,
     montar_argumentos_exportacao,
@@ -329,6 +331,45 @@ class ExportarModelosTests(unittest.TestCase):
             )
             self.assertEqual(por_fam_fmt[("mercosur", "engine")]["precisao"], "fp16")
             self.assertFalse(por_fam_fmt[("mercosur", "engine")]["argumentos_exportacao"]["end2end"])
+
+    def test_identificar_nos_cabeca_detect(self):
+        from onnx import TensorProto, helper
+
+        x = helper.make_tensor_value_info("images", TensorProto.FLOAT, [1, 3, 8, 8])
+        y = helper.make_tensor_value_info("output0", TensorProto.FLOAT, [1, 3, 8, 8])
+        n0 = helper.make_node("Identity", ["images"], ["t0"], name="/model.0/Conv")
+        n1 = helper.make_node("Identity", ["t0"], ["t1"], name="/model.10/Conv")
+        n2 = helper.make_node("Identity", ["t1"], ["t2"], name="/model.23/Conv")
+        n3 = helper.make_node("Identity", ["t2"], ["t3"], name="/model.23/Sigmoid")
+        n4 = helper.make_node("Identity", ["t3"], ["output0"], name="/model.23/Concat_3")
+        modelo = helper.make_model(helper.make_graph([n0, n1, n2, n3, n4], "g_head", [x], [y]))
+
+        prefixo, nos = identificar_nos_cabeca_detect(modelo)
+        self.assertEqual(prefixo, "/model.23/")
+        self.assertEqual(
+            nos,
+            ["/model.23/Conv", "/model.23/Sigmoid", "/model.23/Concat_3"],
+        )
+
+    def test_carregar_imagens_calibracao_yaml(self):
+        import yaml
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            imgs_dir = base / "images" / "train"
+            imgs_dir.mkdir(parents=True)
+            (imgs_dir / "b.jpg").write_bytes(b"b")
+            (imgs_dir / "a.png").write_bytes(b"a")
+            (imgs_dir / "ignore.txt").write_text("x", encoding="utf-8")
+
+            yaml_path = base / "cal.yaml"
+            yaml_path.write_text(
+                yaml.safe_dump({"path": str(base), "train": "images/train"}),
+                encoding="utf-8",
+            )
+
+            encontradas = carregar_imagens_calibracao_yaml(yaml_path)
+            self.assertEqual([p.name for p in encontradas], ["a.png", "b.jpg"])
 
 
 if __name__ == "__main__":
