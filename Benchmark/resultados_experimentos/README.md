@@ -10,6 +10,7 @@ Este diretório armazena os resultados tabulares (`.csv`) e metadados científic
 | `c4_02_pareto/` | Fronteira de Pareto (`24` configs: `M/S/N × yolo/hsv × 640/416/320` × `172` imgs) | `Benchmark/experimentos/avaliar_pareto.py` | `pareto_resultados.csv`, `pareto_fronteira.csv`, `metadados.json` |
 | `c5_03_yolo26_ocr/` | Comparativo controlado ANPRPipeline vs. YOLO26-OCR (`172` imagens) | `Benchmark/experimentos/comparar_yolo26_ocr.py` | `comparativo_resumo.csv`, `comparativo_por_imagem.csv`, `compatibilidade_exportacao.csv`, `metadados.json` |
 | `cx_01_calibracao_int8/` | Comparativo `per_channel` e calibração `MinMax` vs. `Entropy` vs. `Percentile` (`172` imgs + *in-domain*) | `Benchmark/experimentos/avaliar_quantizacao_calibracao.py` | `calibracao_resumo_172.csv`, `fidelidade_indomain.csv`, `metadados.json` |
+| `t6_04_limiar_hsv/` | Varredura do ponto ótimo do limiar HSV (`0,00`–`1,01`, `172` imgs) | `Benchmark/experimentos/avaliar_limiar_hsv.py` | `sweep_limiar_hsv.csv`, `distribuicao_hsv_por_imagem.csv`, `metadados.json` |
 
 ## Pendências planejadas (`[CX-02]` no `TODO.md`)
 
