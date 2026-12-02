@@ -240,8 +240,88 @@ Na reconstrução da sequência alfanumérica, os caracteres detectados são ord
     \label{fig:exemplo_regex}
 \end{figure}
 
-% TODO(T6-07): Inserir Subseções III-F (Conjuntos de Dados, Transfer Learning e Hold-Out + Tabela II),
-% III-G (Otimizações para Dispositivos Embarcados) e III-H (Protocolo de Benchmark e Repositório GitHub).
+\subsection{Conjuntos de Dados, Transferência de Aprendizado e Protocolo de Isolamento}
+O desenvolvimento e a avaliação da arquitetura apoiaram-se em cinco conjuntos de dados independentes quanto ao seu papel experimental: quatro coleções específicas para treinamento e validação dos módulos neurais e um conjunto de teste dedicado à avaliação integrada de ponta a ponta. A Tabela~\ref{tab:datasets} consolida as fontes, os estágios atendidos, o particionamento, a granularidade de classes e a volumetria original e expandida após ampliação artificial em treino.
+
+\begin{table*}[!t]
+\centering
+\caption{Conjuntos de Dados Empregados no Treinamento por Estágio e na Avaliação Integrada de Ponta a Ponta}
+\label{tab:datasets}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Conjunto de Dados (Fonte)} &
+\textbf{Estágio do Pipeline} &
+\textbf{Papel / Partição} &
+\textbf{Classes} &
+\textbf{Amostras Originais} &
+\textbf{Amostras Finais} \\
+\midrule
+Conjunto de teste (\texttt{Dataset/Test}) &
+Pipeline completo &
+Avaliação \emph{hold-out} ($100\%$) &
+72 Mercosul$^{\mathrm{a}}$ / 100 Antigo &
+172 &
+172 \\
+\texttt{plate-detection04} (Roboflow v3) &
+Detecção veículo/placa &
+Treino / Validação ($80/20$) &
+2 (\texttt{carro}, \texttt{placa}) &
+6.235 &
+16.181 \\
+\texttt{renavam-piv-classification} (Roboflow v3/v4) &
+Classificação de padrão &
+Treino / Validação ($80/20$) &
+2 (\texttt{mercosul}, \texttt{antigo}) &
+1.416 &
+3.494 \\
+\texttt{MERCOSUL\_NEW} (Roboflow v1) &
+OCR de caracteres Mercosul &
+Treino / Validação ($80/20$) &
+36 alfanuméricas &
+937 &
+937 \\
+\texttt{RENAVAM\_Chars} (Roboflow v3) &
+OCR de caracteres legado &
+Treino / Validação ($80/20$) &
+36 alfanuméricas &
+1.528 &
+1.528 \\
+\bottomrule
+\multicolumn{6}{l}{\footnotesize $^{\mathrm{a}}$Composto por 71 imagens com placa Mercosul unitária e 1 imagem contendo duas placas Mercosul válidas (\texttt{121.jpg}), totalizando 172 imagens de linha única.}
+\end{tabular}%
+}
+\end{table*}
+
+Para assegurar rigor contra vazamento de dados (\emph{data leakage}), as 172 imagens do conjunto de teste --- que expandem o conjunto preliminar de 120 amostras da primeira etapa do trabalho --- foram selecionadas e segregadas do conjunto base de detecção de carros e placas \emph{antes} da divisão entre treinamento e validação. Desse modo, nenhuma das 172 imagens participou do treinamento, da seleção de hiperparâmetros ou da calibração de quantização de qualquer estágio do pipeline. Todas as sequências reais encontram-se anotadas em linha única no gabarito de referência (\texttt{Dataset/dataset\_rotulos.json}), compreendendo 71 placas Mercosul unitárias, 1 imagem com duas placas Mercosul e 100 placas no padrão legado RENAVAM.
+
+Nos quatro estágios supervisionados, os modelos foram treinados por transferência de aprendizado (\emph{transfer learning}) a partir dos pesos pré-treinados oficiais da família YOLO26 (\texttt{pretrained=True}) nas cinco escalas arquiteturais (Nano, Small, Medium, Large e Extra Large). A detecção conjunta em \texttt{plate-detection04} utilizou 500 épocas, tamanho de lote 16 e resolução $640 \times 640\text{ px}$ ($14.934$ amostras em treino após desfoque de até $2\text{ px}$ e variação de exposição de $-10\%$ a $+10\%$ aplicadas exclusivamente ao conjunto de treino). O classificador de padrão foi treinado sobre \texttt{renavam-piv-classification} por até 200 épocas com parada antecipada (paciência de 100 épocas), tamanho de lote 32 e resolução de entrada $320 \times 320\text{ px}$ (partindo de $3.141$ imagens de treino com redimensionamento para $640 \times 640\text{ px}$ e ajuste de brilho de $-15\%$ a $+15\%$). Os detectores de caracteres \texttt{MERCOSUL\_NEW} ($750$ imagens de treino) e \texttt{RENAVAM\_Chars} ($1.222$ imagens de treino) operaram por 350 épocas com lote 16 e entrada de $640 \times 640\text{ px}$.
+
+Além das transformações estáticas geradas na etapa de curadoria, todos os treinamentos aplicaram aumento de dados (\emph{data augmentation}) dinâmico da suíte Ultralytics durante a otimização: composição em mosaico (\texttt{mosaic} $= 1,0$, desativada nas últimas 10 épocas), perturbações fotométricas em matiz, saturação e valor ($h = 0,015$, $s = 0,7$, $v = 0,4$), translação ($0,1$), reescala ($0,5$), apagamento aleatório ($0,4$), política \texttt{randaugment} na classificação e espelhamento horizontal ($0,5$). Adotou-se validação por partição fixa (\emph{hold-out} $80\%/20\%$); a avaliação cruzada \emph{k-fold} não foi executada nesta campanha e integra o escopo de trabalhos futuros na Seção~IV-G.
+
+\subsection{Otimizações Arquiteturais e Numéricas para Dispositivos Embarcados}
+Com o objetivo de viabilizar execução em plataformas embarcadas de borda --- especificamente NVIDIA Jetson Orin Nano e Raspberry Pi 5 ---, o pipeline foi submetido a quatro camadas adicionais de otimização além das melhorias de engenharia descritas na Subseção~III-E.
+
+Em primeiro lugar, parametrizou-se independentemente a resolução de entrada (\texttt{imgsz}) por estágio, avaliando a redução de $320$ para $224\text{ px}$ no classificador e de $640$ para $416$ e $320\text{ px}$ nos detectores de OCR. Em seguida, conduziu-se uma exploração fatorial de 24 configurações combinando quatro arranjos de escalas (\texttt{M-N-M-M}, \texttt{S-N-S-S}, \texttt{N-N-S-S} e \texttt{N-N-N-N}), dois modos de classificação (\texttt{YOLO} puro contra \texttt{HSV + fallback}) e três resoluções de OCR ($640$, $416$ e $320\text{ px}$) para mapear empiricamente a Fronteira de Pareto entre acurácia e latência.
+
+Em segundo lugar, implementou-se a exportação automatizada dos pesos originais para formatos dedicados de inferência: \emph{Open Neural Network Exchange} (ONNX, com simplificação de grafo e tamanho de lote unitário estático), NCNN voltado à execução em processadores ARM com extensão NEON no Raspberry Pi 5, e TensorRT em precisão FP16 para GPUs embarcadas. Nos reconhecedores de caracteres, impôs-se explicitamente \texttt{end2end=False} (\texttt{nms=False}) durante a exportação para impedir que a supressão acoplada descartasse caracteres adjacentes ou repetidos, preservando integralmente o critério $\mathrm{IoU} = 0,25$ do pipeline.
+
+Em terceiro lugar, avaliou-se a quantização pós-treinamento (PTQ) para FP16 e INT8 em ONNX Runtime. Para manter isolamento estrito contra vazamento de dados, a calibração estática utilizou 300 amostras determinísticas (\texttt{seed} $= 42$) extraídas exclusivamente dos conjuntos de treino nativos de cada família (com divisão balanceada $150/150$ na classificação e validação prévia de não utilização sobre recortes degradados de detecção). Como detectores YOLO apresentam sensibilidade crítica na cabeça de regressão, aplicou-se quantização seletiva no formato quantize--dequantize (QDQ), mantendo a cabeça final de detecção (\texttt{/model.23/}) em FP32 e comparando calibração \emph{per-tensor} (\texttt{MinMax}) contra \emph{per-channel} nos métodos \texttt{MinMax}, Entropia por divergência de Kullback--Leibler (KL) e Percentil. Para viabilizar a coleta de histogramas sem esgotar a memória principal do sistema, implementou-se leitura em fluxo contínuo por imagem (\texttt{CalibStridedMinMax} $= 1$). Por outro lado, optou-se por não aplicar poda de pesos (\emph{pruning} não estruturado, estruturado ou esparsidade semiestruturada $2:4$), pois o projeto já dispõe de cinco escalas nativas com larguras alinhadas a múltiplos de $8/16/32$ e a poda estruturada em cabeças duplas exigiria retreinamento integral em GPU externa sem garantia de aceleração uniforme entre GPU TensorRT e CPU ARM.
+
+Por fim, estabeleceu-se um estudo comparativo controlado frente à solução híbrida moderna \texttt{YOLO26-OCR} (\texttt{yolo26n-text.pt} acoplado ao reconhecedor \texttt{PP-OCRv6\_}\allowbreak\texttt{medium\_rec.onnx}). Além dos braços \emph{zero-shot} na imagem inteira e sobre o recorte extraído pelo detector do pipeline, conduziu-se o ajuste fino (\emph{fine-tuning}) do detector de texto OBB em dois domínios específicos --- recortes de linha de placa e cenas completas de veículo e placa --- com validação executada via executor compatível em ONNX Runtime sobre Python~$3.10$, contornando a incompatibilidade da interface nativa da biblioteca (que exige Python~$\geq 3.11$ e \texttt{onnxruntime} $\geq 1.26.0$).
+
+\subsection{Protocolo de Benchmark, Métricas de Avaliação e Disponibilidade do Código}
+A caracterização experimental seguiu dois protocolos complementares de medição de desempenho, distinguindo explicitamente as execuções em GPU de bancada e em CPU embarcada simulada:
+\begin{enumerate}
+    \item \emph{Bancada GPU para seleção de escalas:} medições reproduzidas no ambiente computacional descrito em \cite{hardware} utilizando uma GPU NVIDIA RTX 5090 sobre 10 imagens de teste, após três iterações prévias de aquecimento (\emph{warmup}) CUDA e sincronização explícita via \texttt{torch.cuda.synchronize()}. Para mitigar efeitos térmicos e de ordem de execução, as escalas foram intercaladas por imagem, alternando a ordem YOLO--HSV em índices ímpares e HSV--YOLO em índices pares, e embaralhando as configurações completas por semente fixa (\texttt{seed} $= 42$).
+    \item \emph{Bancada CPU para engenharia, Pareto, PTQ, limiar HSV e \texttt{YOLO26-OCR}:} execução integral sobre todas as 172 imagens do conjunto isolado em processador AMD Ryzen 5 PRO 4650U (12 núcleos lógicos, sem aceleração CUDA, Linux x86\_64, Python $3.10.22$, PyTorch $2.14.1$, Ultralytics $8.4.14$/$8.4.225$ e ONNX Runtime $1.23.2$), sempre em modo embarcado sem escrita em disco, com aquecimento fora da cronometragem, limpeza de cache entre variantes e telemetria contínua de memória residente (RSS, do inglês \emph{Resident Set Size}), tamanho em disco ($\text{MiB}$) e temperatura via \texttt{thermal\_sysfs}.
+\end{enumerate}
+
+Os modelos individuais de treinamento são avaliados por Precisão, Revocação, precisão média média a $\mathrm{IoU} = 0,50$ ($\mathrm{mAP}_{50}$, do inglês \emph{mean Average Precision}), precisão média média no intervalo $0,50$--$0,95$ ($\mathrm{mAP}_{50\text{--}95}$) e perda de validação. Na avaliação ponta a ponta, reportam-se a taxa de detecção e associação veículo--placa, a acurácia condicional de classificação e $F_1$-macro, a taxa de acionamento do \emph{fallback}, a conformidade sintática por Regex e o ganho líquido da correção gramatical (\texttt{+Regex}), a acurácia estrita de correspondência exata global e estratificada por padrão (Mercosul contra antigo), a taxa de erro de caractere (CER, do inglês \emph{Character Error Rate}) baseada na distância de edição de Levenshtein normalizada, a acurácia posicional média caractere a caractere e a distribuição completa de latência (média, desvio padrão, $p_{50}$, $p_{95}$, $p_{99}$ e FPS).
+
+Todas as implementações do pipeline modular, testes unitários automatizados, ferramentas de exportação e quantização, scripts de experimentos reprodutíveis e resultados tabulares consolidados encontram-se disponíveis em repositório público no GitHub para verificação e replicação (\url{https://github.com/Petw143/ANPRPipeline}).% TODO(T6-12): vincular \cite{anprpipeline_repo} após descomentar referencias.bib
 
 % ====================================================================
 % SEÇÃO IV — RESULTADOS E DISCUSSÃO (Esqueleto a ser preenchido em T6-08 a T6-10)
