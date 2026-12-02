@@ -81,7 +81,7 @@ As principais contribuições deste trabalho são:
     \item uma avaliação experimental de ponta a ponta da arquitetura proposta sob condições desafiadoras de imagem, analisando o comportamento de seus estágios intermediários, o compromisso entre acurácia e latência de inferência em diferentes escalas de modelo e o impacto de cada etapa na predição final da placa.
 \end{itemize}
 
-O restante deste trabalho está organizado em conformidade com a estrutura padronizada da instituição. A Seção~II apresenta a Revisão Bibliográfica sobre detecção de placas, reconhecimento de caracteres e pipelines multiestágio. A Seção~III descreve a Metodologia, detalhando os estágios que compõem o pipeline proposto e o protocolo experimental adotado. A Seção~IV apresenta os Resultados e Discussão referentes à avaliação das escalas de modelos, análise de latência computacional e desempenho integrado de ponta a ponta. Por fim, a Seção~V sintetiza a Conclusão do estudo e as direções para trabalhos futuros, seguida pela seção de Agradecimentos.
+O restante deste trabalho está organizado em conformidade com a estrutura padronizada da instituição. A Seção~\ref{sec:related_work} apresenta a Revisão Bibliográfica sobre detecção de placas, reconhecimento de caracteres, pipelines multiestágio e otimização para dispositivos embarcados. A Seção~\ref{sec:methodology} descreve a Metodologia, detalhando os estágios que compõem o pipeline proposto e o protocolo experimental adotado. A Seção~\ref{sec:results} apresenta os Resultados e Discussão referentes à avaliação das escalas de modelos, análise de latência computacional e desempenho integrado de ponta a ponta. Por fim, a Seção~\ref{sec:conclusion} sintetiza a Conclusão do estudo e as direções para trabalhos futuros, seguida pela seção de Agradecimentos.
 
 % ====================================================================
 % SEÇÃO II — REVISÃO BIBLIOGRÁFICA
@@ -160,26 +160,204 @@ Para ajustar o compromisso entre acurácia, tamanho dos pesos e taxa de quadros 
 No nível de compilação e aceleração de inferência, a conversão de pesos originais para formatos portáveis e específicos de hardware --- tais como \emph{Open Neural Network Exchange} (ONNX) em CPU, NCNN em processadores baseados na arquitetura ARM (do inglês \emph{Advanced RISC Machine}) como o Raspberry Pi 5 e TensorRT em unidades de processamento gráfico (GPU, do inglês \emph{Graphics Processing Unit}) embarcadas --- permite explorar grafos fundidos e menor precisão numérica. A quantização pós-treinamento (PTQ, do inglês \emph{Post-Training Quantization}) para ponto flutuante de 16 bits (FP16) e inteiros de 8 bits (INT8) reduz expressivamente a pegada em disco e o tráfego de memória; contudo, detectores baseados em YOLO apresentam alta sensibilidade numérica na cabeça de regressão de caixas delimitadoras e nos tensores de saída após o pós-processamento acoplado (\emph{end-to-end}). Assim, a preservação de nós críticos de saída em FP32 (quantização seletiva), aliada à escolha adequada do método de calibração (MinMax, Entropia ou Percentil) sobre amostras reais do domínio e à atenção a limitações de acumuladores de 16 bits em processadores x86 sem instruções vetoriais VNNI (\emph{Vector Neural Network Instructions}), torna-se decisiva para evitar degradação severa de acurácia. Por fim, o surgimento recente de soluções híbridas integradas de detecção de texto seguida de OCR sequencial (como a abordagem \texttt{YOLO26-OCR}) motiva a avaliação experimental controlada contra pipelines modulares especializados, examinando não apenas acurácia e latência, mas também portabilidade entre versões de interpretador Python, compatibilidade de exportação para ARM/NCNN e suscetibilidade a falsos positivos textuais fora da região da placa.% TODO(T6-12): vincular novas citações (YOLO26, ONNX Runtime, NCNN, TensorRT, PaddleOCR) após descomentar referencias.bib
 
 % ====================================================================
-% SEÇÃO III — METODOLOGIA (Esqueleto a ser preenchido em T6-06 e T6-07)
+% SEÇÃO III — METODOLOGIA
 % ====================================================================
 \section{Metodologia}
 \label{sec:methodology}
-% Subseções planejadas: III-A Visão Geral do Pipeline; III-B Detecção e Validação Espacial;
-% III-C Recorte, Perspectiva e Upscaling; III-D Classificação Híbrida HSV + YOLO26;
-% III-E OCR Especializado e Regex; III-F Datasets, Transfer Learning e Hold-Out;
-% III-G Otimizações Embarcadas; III-H Protocolo de Benchmark e Repositório GitHub.
-A metodologia completa do pipeline modular, a caracterização detalhada dos conjuntos de dados, as otimizações embarcadas e o protocolo experimental serão descritos nas subseções seguintes durante a sequência de desenvolvimento deste manuscrito.
+
+O pipeline hierárquico sensível ao contexto proposto é composto por quatro estágios sequenciais: detecção conjunta de veículo e placa com validação espacial e pré-processamento condicional, classificação híbrida do padrão da placa, detecção especializada de caracteres e validação restrita por gramática. Conforme ilustrado na Fig.~\ref{fig:pipeline}, o contexto geométrico restringe as detecções candidatas antes da etapa de reconhecimento, ao passo que o contexto estrutural das placas brasileiras restringe a cadeia alfanumérica emitida ao final do fluxo.
+
+Os componentes baseados em aprendizado profundo utilizam a arquitetura YOLO26 --- empregada no detector conjunto de veículo e placa, no classificador de padrão e nos detectores especializados de caracteres --- devido à sua inferência nativa \emph{end-to-end} livre de supressão de não máximos (\emph{NMS-free}) e aos mecanismos aprimorados de cobertura para objetos pequenos. A seleção das escalas de modelo adotadas na configuração final integrada é detalhada e justificada quantitativamente na Seção~\ref{sec:results_scales}.
+
+\Figure[t!](topskip=0pt, botskip=0pt, midskip=0pt)[width=0.78\textwidth]{pipeline_diagram_pt.png}{Visão geral do pipeline hierárquico sensível ao contexto proposto para reconhecimento automático de placas veiculares.\label{fig:pipeline}}
+
+\subsection{Detecção de Veículo e Placa, Validação Espacial e Pré-processamento Condicional}
+\label{sec:method_detection}
+
+Na primeira etapa, um único detector YOLO26 localiza simultaneamente veículos e placas na imagem de entrada. Como a detecção conjunta não garante a relação de pertencimento entre um veículo e uma placa --- especialmente em cenários com múltiplos automóveis ou elementos de fundo propensos a falsos positivos ---, cada par candidato veículo--placa recebe um escore de compatibilidade geométrica calculado após a expansão de 5\% das dimensões da caixa delimitadora do veículo em todas as margens:
+\begin{equation}
+S_{\mathrm{geom}} = 0{,}55\,S_{\mathrm{overlap}} + 0{,}30\,S_{\mathrm{dist}} + 0{,}15\,I_{\mathrm{inc}},
+\label{eq:sgeom}
+\end{equation}
+em que $S_{\mathrm{overlap}}$ representa a razão entre a área de interseção veículo--placa e a área total da placa, limitada superiormente a $1{,}0$; $S_{\mathrm{dist}} = \max(0,\, 1 - d/D)$ mede a proximidade normalizada entre os centroides da placa e do veículo, sendo $d$ a distância euclidiana entre eles e $D$ a diagonal da caixa delimitadora expandida do veículo; e $I_{\mathrm{inc}} \in \{0, 1\}$ é uma variável indicadora que assume valor unitário quando o centroide da placa está contido no interior da caixa expandida do veículo e zero caso contrário.
+
+As confianças individuais de detecção são então incorporadas ao escore final de associação segundo
+\begin{equation}
+S_{\mathrm{final}} = S_{\mathrm{geom}} + 0{,}01\,C_{\mathrm{car}} + 0{,}01\,C_{\mathrm{plate}},
+\label{eq:sfinal}
+\end{equation}
+onde $C_{\mathrm{car}}$ e $C_{\mathrm{plate}}$ denotam as confianças associadas às detecções do veículo e da placa, respectivamente. Seleciona-se o par com maior valor de $S_{\mathrm{final}}$, e associações com escore abaixo do limiar de aceitação $\tau = 0{,}35$ são imediatamente descartadas como fora de contexto, impondo consistência espacial antes da etapa de reconhecimento. A Fig.~\ref{fig:spatial_validation} exemplifica o cálculo dos componentes geométricos, o bônus de confiança e a extração da região da placa para um caso válido.
+
+\Figure[t!](topskip=0pt, botskip=0pt, midskip=0pt)[width=0.82\textwidth]{validacao_espacial_pt.pdf}{Exemplo de validação espacial veículo--placa: (a) caixas do veículo, região expandida e placa; (b) escore geométrico e recorte extraído.\label{fig:spatial_validation}}
+
+Após a validação espacial e a extração do recorte da placa, executa-se um estágio de correção geométrica condicional com filosofia conservadora (Fig.~\ref{fig:perspective}). Na primeira fase, estima-se a inclinação média $\theta$ das linhas dominantes da placa por meio do detector de bordas de Canny seguido pela transformada probabilística de Hough (\texttt{HoughLinesP}). Recortes com inclinação média $\theta \le 3^\circ$ são considerados suficientemente alinhados e seguem sem transformação homográfica, evitando distorções desnecessárias e economizando tempo de processamento. Quando $\theta > 3^\circ$, verifica-se a densidade mínima de bordas e aplicam-se suavização gaussiana, limiarização adaptativa, operações morfológicas de fechamento e abertura e extração de contornos externos. Caso o maior contorno válido apresente área compatível e possa ser aproximado por um polígono de quatro vértices, aplica-se a transformação de perspectiva completa (\texttt{warpPerspective}). Na ausência de um quadrilátero exato, utiliza-se o retângulo rotacionado de área mínima (\texttt{minAreaRect}) como alternativa; se ambas as estimativas falharem ou nenhum contorno válido for encontrado, o recorte original é preservado integralmente.
+
+\Figure[t!](topskip=0pt, botskip=0pt, midskip=0pt)[width=0.96\columnwidth]{fluxograma_correcao_perspectiva_pt.pdf}{Fluxograma da correção geométrica condicional em duas fases aplicada à região detectada da placa.\label{fig:perspective}}
+
+Antes da classificação do padrão, aplica-se ainda um módulo condicional de melhoria de qualidade apenas quando o recorte apresenta dimensões reduzidas (largura inferior a $200$~pixels ou altura inferior a $60$~pixels) ou baixa confiança na detecção inicial ($C_{\mathrm{plate}} < 0{,}75$). Nesses casos, o recorte passa por \emph{upscaling} bicúbico proporcional até atingir dimensão mínima de $640 \times 640$~pixels, realce de nitidez por \emph{unsharp masking}, aplicação de equalização adaptativa de contraste limitada por histograma (CLAHE, do inglês \emph{Contrast Limited Adaptive Histogram Equalization}) exclusivamente sobre o canal de luminância ($L$) do espaço LAB --- preservando a informação cromática necessária à etapa subsequente --- e filtragem bilateral para atenuação de ruído com preservação de bordas. Recortes com boa resolução e alta confiança seguem inalterados.
+
+\subsection{Classificação Híbrida do Padrão de Placa}
+\label{sec:method_classification}
+
+A identificação do padrão veicular --- Mercosul ou legado brasileiro (RENAVAM) --- é realizada em dois estágios complementares que combinam rapidez determinística e capacidade de generalização neural. No primeiro estágio, uma heurística no espaço de cor matiz, saturação e valor (HSV) inspeciona os 30\% superiores do recorte da placa em busca da faixa azul característica do padrão Mercosul, utilizando uma faixa calibrada de azul ($H \in [100, 125]$, $S \ge 100$ e $V \ge 40$ na convenção do OpenCV) para calcular o percentual de pixels azuis e derivar um escore de confiança entre $0{,}0$ e $1{,}0$. Predições com confiança igual ou superior a $0{,}80$ são aceitas diretamente.
+
+Quando a confiança obtida pela heurística HSV é inferior a $0{,}80$ --- condição típica em recortes afetados por sombras intensas, sujeira, reflexos especulares ou superexposição ---, o sistema aciona o segundo estágio como mecanismo de \emph{fallback}, delegando a decisão a um classificador YOLO26 treinado para distinguir os dois padrões a partir de características visuais aprendidas. Essa arquitetura híbrida preserva o baixo custo computacional da análise colorimétrica na maioria dos cenários bem definidos sem comprometer a robustez diante de degradações de iluminação.
+
+\subsection{Detecção Especializada de Caracteres e Validação Restrita por Gramática}
+\label{sec:method_ocr_regex}
+
+Uma vez determinado o padrão da placa, o recorte é roteado dinamicamente para o detector de caracteres YOLO26 correspondente: um modelo especialista treinado exclusivamente para o padrão Mercosul ou outro dedicado ao padrão legado brasileiro. Cada detector retorna as classes e as coordenadas espaciais dos caracteres identificados, permitindo explorar as diferenças de tipografia, espaçamento e contraste próprias de cada formato.
+
+As detecções individuais são então reordenadas da esquerda para a direita de acordo com suas coordenadas horizontais para reconstruir a sequência textual bruta da placa; embora o módulo de ordenação implemente adicionalmente agrupamento vertical unidimensional para placas de duas linhas, a avaliação experimental deste estudo concentra-se exclusivamente em placas convencionais de uma única linha. Em seguida, a cadeia reconstruída é processada segundo a máscara posicional esperada para o padrão identificado: \texttt{LLLNLNN} para o padrão Mercosul e \texttt{LLLNNNN} para o padrão legado brasileiro, onde \texttt{L} indica letra e \texttt{N} indica dígito numérico.
+
+Nas posições restritas exclusivamente a letras ou dígitos, predições que violam a categoria esperada são corrigidas por meio de correspondências visuais simétricas predefinidas: $0 \leftrightarrow \mathrm{O}$, $1 \leftrightarrow \mathrm{I}$, $2 \leftrightarrow \mathrm{Z}$, $4 \leftrightarrow \mathrm{A}$, $5 \leftrightarrow \mathrm{S}$, $6 \leftrightarrow \mathrm{G}$, $7 \leftrightarrow \mathrm{T}$ e $8 \leftrightarrow \mathrm{B}$. Tais substituições são aplicadas estritamente quando exigidas pelo tipo de caractere esperado na respectiva posição. Por fim, a sequência corrigida é submetida à validação sintática por expressão regular (Regex) contra \texttt{\^{}[A-Z]\{3\}\textbackslash d[A-Z]\textbackslash d\{2\}\$} para placas Mercosul e \texttt{\^{}[A-Z]\{3\}\textbackslash d\{4\}\$} para o padrão legado brasileiro, rejeitando qualquer cadeia que permaneça em desacordo com o formato válido. A Fig.~\ref{fig:regex} ilustra todo o processo de reordenação espacial, correção posicional e validação gramatical.
+
+\Figure[t!](topskip=0pt, botskip=0pt, midskip=0pt)[width=0.98\columnwidth]{exemplo_regex_ieee_pt.pdf}{Exemplo do procedimento de reordenação espacial, correção posicional e validação gramatical por expressão regular sobre caracteres detectados.\label{fig:regex}}
+
+\subsection{Conjuntos de Dados}
+\label{sec:method_datasets}
+
+Cinco conjuntos de dados deram suporte às etapas de treinamento, validação e avaliação integrada do sistema: quatro conjuntos específicos por estágio de aprendizado e um conjunto independente composto por 172 imagens reservado para o teste ponta a ponta (Tabela~\ref{tab:datasets}). O conjunto independente de avaliação contém exclusivamente placas de uma linha acompanhadas de suas respectivas sequências reais (\emph{ground truth}) e foi integralmente excluído de todas as rodadas de treinamento e ajuste.
+
+\begin{table}[!t]
+\centering
+\caption{Conjuntos de dados utilizados no treinamento e na avaliação ponta a ponta.}
+\label{tab:datasets}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lllrr@{}}
+\toprule
+\textbf{Conjunto de Dados} & \textbf{Estágio do Pipeline} & \textbf{Papel} & \textbf{Original} & \textbf{Final} \\
+\midrule
+Conjunto de teste ponta a ponta & Pipeline completo & Avaliação & 172 & 172 \\
+\texttt{plate-detection04} & Detecção de veículo e placa & Treinamento & 6.235 & 16.181 \\
+\texttt{renavam-piv-classification} & Classificação de padrão & Treinamento & 1.416 & 3.494 \\
+\texttt{MERCOSUL\_NEW} & Caracteres Mercosul & Treinamento & 937 & 937 \\
+\texttt{RENAVAM\_Chars} & Caracteres legado & Treinamento & 1.528 & 1.528 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+O detector conjunto de veículo e placa utilizou o conjunto \texttt{plate-detection04}\footnote{\url{https://app.roboflow.com/tcc-vus7q/plate-detection04-plhos/3}} com divisão de 80\% para treinamento e 20\% para validação; a aplicação exclusiva no treinamento de desfoque de até 2 pixels e variação de exposição entre $-10\%$ e $+10\%$ expandiu a base de 6.235 para 16.181 imagens. O classificador do padrão de placa utilizou o conjunto \texttt{renavam-piv-classification}\footnote{\url{https://app.roboflow.com/tcc-vus7q/renavam-piv-classification-gkrs6/4}} sob a mesma divisão de 80\%/20\%, com redimensionamento para $640 \times 640$ pixels e aumento de brilho entre $-15\%$ e $+15\%$ restrito ao conjunto de treino, resultando em 3.494 imagens. Os detectores especializados de caracteres empregaram os conjuntos \texttt{MERCOSUL\_NEW}\footnote{\url{https://app.roboflow.com/tcc-vus7q/mercosul_new/train}} (937 imagens) e \texttt{RENAVAM\_Chars}\footnote{\url{https://app.roboflow.com/tcc-vus7q/renavam_chars/3}} (1.528 imagens), ambos particionados na proporção de 80\%/20\% entre treinamento e validação.
+
+\subsection{Configuração de Treinamento e Inferência}
+\label{sec:method_training_inference}
+
+Para cada um dos quatro estágios aprendidos do pipeline --- detecção de veículo e placa, classificação do padrão, detecção de caracteres Mercosul e detecção de caracteres legado --- foram treinadas e avaliadas as cinco escalas da arquitetura YOLO26: Nano (N), Small (S), Medium (M), Large (L) e Extra Large (X), totalizando 20 modelos treinados por meio da biblioteca Ultralytics em Python. Todos os treinamentos foram configurados para até 350 épocas: o classificador empregou parada antecipada (\emph{early stopping}) com paciência de 100 épocas, enquanto os detectores executaram integralmente as 350 épocas previstas. A análise comparativa apresentada na Seção~\ref{sec:results_scales} fundamenta a escolha da configuração mista adotada no sistema final.
+
+Os parâmetros de inferência foram fixados previamente ao experimento de avaliação ponta a ponta e mantidos constantes durante todos os ensaios: pares veículo--placa com escore $S_{\mathrm{final}} < \tau$ ($\tau = 0{,}35$ em \eqref{eq:sfinal}) foram rejeitados; os detectores de caracteres operaram com limiar de IoU igual a $0{,}25$ na etapa de supressão de não máximos para preservar caracteres adjacentes muito próximos; predições da heurística HSV com confiança $\ge 0{,}80$ foram aceitas diretamente, acionando o classificador YOLO26 apenas nos casos abaixo desse limiar; a retificação condicional de perspectiva foi disparada para inclinações acima de $3^\circ$; e os recortes elegíveis à melhoria de qualidade foram redimensionados para $640 \times 640$ pixels antes da sequência composta por \emph{unsharp masking}, CLAHE e filtragem bilateral. A orquestração do fluxo empregou ainda cache em memória para evitar o recarregamento repetido dos pesos dos modelos entre inferências consecutivas.
+
+\subsection{Protocolo de Benchmark de Latência de Inferência}
+\label{sec:method_benchmark}
+
+Para caracterizar o custo computacional de cada escala, dos modelos individuais e do pipeline completo ponta a ponta, conduziu-se um \emph{benchmark} controlado de inferência no mesmo ambiente computacional descrito em \cite{hardware}, equipado com uma GPU NVIDIA RTX 5090. Foram selecionadas 10 imagens independentes do conjunto de teste, registrando-se uma inferência cronometrada por configuração sobre cada imagem, o que totalizou 10 medições por configuração. Antes da coleta efetiva, executaram-se três iterações de aquecimento (\emph{warm-up}) para inicializar o contexto CUDA, as bibliotecas de execução e o estado operacional da GPU. A sincronização explícita via \texttt{torch.cuda.synchronize()} foi invocada antes e imediatamente após cada região cronometrada para assegurar precisão temporal na GPU.
+
+Com o intuito de mitigar vieses dependentes da ordem de execução e efeitos temporais --- como deriva térmica da GPU e variações dinâmicas de \emph{clock} ---, as execuções foram intercaladas entre famílias e escalas para cada imagem, em vez de agrupar consecutivamente todas as repetições de uma mesma configuração. Na etapa de classificação de padrão, as variantes YOLO e HSV foram medidas consecutivamente sobre a mesma imagem com alternância de ordem entre imagens: sequência YOLO--HSV para imagens de índice ímpar e HSV--YOLO para imagens de índice par. No \emph{benchmark} ponta a ponta, as seis configurações avaliadas (cinco homogêneas e a configuração final mista) tiveram sua ordem embaralhada independentemente para cada imagem com semente aleatória fixa igual a 42, preservando a mesma alternância entre YOLO e HSV.
 
 % ====================================================================
-% SEÇÃO IV — RESULTADOS E DISCUSSÃO (Esqueleto a ser preenchido em T6-08 a T6-10)
+% SEÇÃO IV — RESULTADOS E DISCUSSÃO
 % ====================================================================
 \section{Resultados e Discussão}
 \label{sec:results}
-% Subseções planejadas: IV-A Modelos Individuais e Latência em GPU; IV-B Desempenho E2E;
-% IV-C Ponto Ótimo do Limiar HSV; IV-D Ablação imgsz e Fronteira de Pareto;
-% IV-E Quantização PTQ (FP16/INT8 Seletivo); IV-F Pipeline vs. YOLO26-OCR;
-% IV-G Recomendações Embarcadas, Limitações e Trabalhos Futuros (incl. K-Fold).
-Os resultados experimentais em GPU, no conjunto independente de 172 imagens, na ablação de resolução, na quantização PTQ e no comparativo com YOLO26-OCR serão consolidados após a conclusão dos experimentos pendentes.
+
+Esta seção apresenta e discute os resultados experimentais obtidos ao longo de quatro eixos de análise: a seleção das escalas de modelo YOLO26, o impacto computacional e de latência da estratégia híbrida de classificação, o desempenho integrado nas etapas intermediárias e o comportamento final do reconhecimento de caracteres sob validação gramatical.
+
+\subsection{Avaliação das Escalas de Modelos}
+\label{sec:results_scales}
+
+A Tabela~\ref{tab:val_performance} compara as cinco escalas da família YOLO26 nos conjuntos de validação de cada estágio aprendido, utilizando precisão, \emph{recall}, $mAP_{50}$ e $mAP_{50\text{--}95}$ para os três detectores e perda de validação para o classificador de padrão. Complementarmente, a Tabela~\ref{tab:model_latency} sintetiza a latência média de inferência de cada modelo individual obtida sob o protocolo de \emph{benchmark}.
+
+\begin{table*}[!t]
+\centering
+\caption{Desempenho de validação das configurações YOLO26. Os detectores reportam Precisão / \emph{Recall} / $mAP_{50}$ / $mAP_{50\text{--}95}$; a última coluna reporta a perda de validação do classificador.}
+\label{tab:val_performance}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Modelo} & \textbf{Veículo/Placa} & \textbf{Caracteres Mercosul} & \textbf{Caracteres Legado} & \textbf{Perda Class.} \\
+\midrule
+YOLO26n & 0,9910 / 0,9781 / 0,9942 / 0,9397 & 0,9549 / 0,9362 / 0,9738 / 0,8615 & 0,9699 / 0,9588 / 0,9891 / 0,9173 & 0,0033 \\
+YOLO26s & 0,9942 / 0,9976 / \textbf{0,9950} / 0,9415 & 0,9742 / 0,9639 / 0,9765 / 0,8637 & 0,9867 / 0,9783 / 0,9936 / 0,9360 & 0,0071 \\
+YOLO26m & 0,9925 / 0,9828 / \textbf{0,9950} / \textbf{0,9522} & \textbf{0,9800} / \textbf{0,9759} / \textbf{0,9809} / \textbf{0,8721} & \textbf{0,9938} / 0,9854 / 0,9937 / 0,9460 & \textbf{0,0012} \\
+YOLO26l & 0,9945 / \textbf{1,0000} / \textbf{0,9950} / 0,9487 & 0,9720 / 0,9611 / 0,9794 / 0,8664 & 0,9886 / 0,9917 / \textbf{0,9947} / 0,9521 & 0,0038 \\
+YOLO26x & \textbf{0,9961} / 0,9985 / \textbf{0,9950} / 0,9450 & 0,9759 / 0,9664 / 0,9788 / 0,8668 & 0,9914 / \textbf{0,9921} / 0,9946 / \textbf{0,9532} & 0,0090 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[!t]
+\centering
+\caption{Latência média de inferência dos modelos YOLO26 ($\text{média} \pm \text{desvio padrão}$, em ms).}
+\label{tab:model_latency}
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Tipo de Modelo} & \textbf{Nano (N)} & \textbf{Small (S)} & \textbf{Medium (M)} & \textbf{Large (L)} & \textbf{Extra Large (X)} \\
+\midrule
+Detecção Veículo/Placa & 21,64 $\pm$ 2,70 & 41,59 $\pm$ 5,28 & 94,58 $\pm$ 14,14 & 123,78 $\pm$ 17,83 & 228,28 $\pm$ 39,03 \\
+Caracteres Mercosul & 20,10 $\pm$ 5,69 & 32,27 $\pm$ 9,28 & 55,26 $\pm$ 10,55 & 69,54 $\pm$ 12,62 & 128,89 $\pm$ 30,54 \\
+Caracteres Legado & 15,53 $\pm$ 2,66 & 26,39 $\pm$ 4,97 & 52,16 $\pm$ 11,09 & 66,38 $\pm$ 12,57 & 121,76 $\pm$ 22,54 \\
+Classificador de Padrão & 7,91 $\pm$ 1,83 & 11,34 $\pm$ 2,31 & 18,75 $\pm$ 3,07 & 24,17 $\pm$ 4,07 & 40,24 $\pm$ 5,45 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+A detecção conjunta de veículos e placas mostrou-se altamente estável em todas as escalas avaliadas, superando $0{,}994$ de $mAP_{50}$ desde a variante Nano. Ainda assim, o modelo \texttt{YOLO26m} destacou-se com o melhor equilíbrio global: obteve o maior $mAP_{50\text{--}95}$ na detecção de veículo/placa ($0{,}9522$) e superou todas as demais variantes em todos os indicadores para caracteres Mercosul ($0{,}9800$ de precisão, $0{,}9759$ de \emph{recall}, $0{,}9809$ de $mAP_{50}$ e $0{,}8721$ de $mAP_{50\text{--}95}$).
+
+Na detecção de caracteres no padrão legado, observou-se ganho marginal contínuo nas variantes maiores em termos de $mAP_{50\text{--}95}$, atingindo $0{,}9521$ com o \texttt{YOLO26l} e $0{,}9532$ com o \texttt{YOLO26x}. Entretanto, o \texttt{YOLO26m} atingiu $0{,}9460$ de $mAP_{50\text{--}95}$ e a maior precisão da classe ($0{,}9938$), permanecendo bastante próximo às variantes de maior capacidade com menos da metade do tempo de inferência do modelo Extra Large ($52{,}16$~ms contra $121{,}76$~ms). Considerando conjuntamente a acurácia nos estágios de validação e os tempos individuais da Tabela~\ref{tab:model_latency}, selecionou-se a variante \texttt{YOLO26m} para a detecção de veículo e placa e para o reconhecimento especializado de caracteres por oferecer o melhor compromisso entre desempenho preditivo e custo computacional. Para o classificador de padrão utilizado como \emph{fallback}, reteve-se a escala \texttt{YOLO26n} em razão da menor latência de inferência ($7{,}91 \pm 1{,}83$~ms por recorte) e da baixa perda de validação ($0{,}0033$), originando a configuração mista final denominada M-N-M-M.
+
+\subsection{Análise de Custo Computacional e Latência}
+\label{sec:results_latency}
+
+Como a viabilidade operacional do sistema depende diretamente do tempo de resposta, o \emph{benchmark} comparou os classificadores neurais YOLO26 à heurística determinística baseada no espaço HSV tanto no nível do estágio isolado quanto no fluxo completo ponta a ponta. A Tabela~\ref{tab:pipeline_latency} consolida essas medições.
+
+\begin{table*}[!t]
+\centering
+\caption{Latência do estágio de classificação e do pipeline ponta a ponta ($\text{média} \pm \text{desvio padrão}$, em ms).}
+\label{tab:pipeline_latency}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+& \multicolumn{3}{c}{\textbf{Estágio de Classificação (ms / recorte)}} & \multicolumn{3}{c}{\textbf{Pipeline Ponta a Ponta (ms / imagem)}} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7}
+\textbf{Configuração} & \textbf{Apenas YOLO} & \textbf{HSV} & \textbf{Redução} & \textbf{Apenas YOLO} & \textbf{Híbrido HSV} & \textbf{Redução} \\
+\midrule
+Nano (N) & 7,91 $\pm$ 1,83 & 0,39 $\pm$ 0,19 & 95,12\% & 58,10 $\pm$ 9,90 & 52,61 $\pm$ 5,07 & 9,44\% \\
+Small (S) & 11,34 $\pm$ 2,31 & 0,39 $\pm$ 0,19 & 96,60\% & 87,00 $\pm$ 12,70 & 75,98 $\pm$ 7,81 & 12,67\% \\
+Medium (M) & 18,75 $\pm$ 3,07 & 0,39 $\pm$ 0,19 & 97,94\% & 155,39 $\pm$ 12,00 & 147,09 $\pm$ 5,87 & 5,34\% \\
+Large (L) & 24,17 $\pm$ 4,07 & 0,39 $\pm$ 0,19 & 98,40\% & 201,01 $\pm$ 13,38 & 175,49 $\pm$ 10,56 & 12,70\% \\
+Extra Large (X) & 40,24 $\pm$ 5,45 & 0,39 $\pm$ 0,19 & 99,04\% & 341,70 $\pm$ 24,67 & 311,72 $\pm$ 19,08 & 8,77\% \\
+\textbf{Configuração final (M-N-M-M)} & 7,91 $\pm$ 1,83 & 0,39 $\pm$ 0,19 & 95,12\% & 150,61 $\pm$ 15,50 & 142,50 $\pm$ 13,16 & 5,39\% \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+No estágio isolado de classificação de padrão, a heurística HSV reduziu substancialmente o custo temporal: enquanto os modelos YOLO26 demandaram entre $7{,}91$~ms e $40{,}24$~ms por recorte ao longo das cinco escalas, a análise colorimétrica executou em apenas $0{,}39 \pm 0{,}19$~ms por avaliação, o que representa economias entre 95,12\% e 99,04\%.
+
+Na avaliação de ponta a ponta, a estratégia híbrida também proporcionou ganhos consistentes em comparação ao pipeline baseado exclusivamente em modelos YOLO. Nas configurações homogêneas --- que empregam uma única escala em todos os estágios aprendidos ---, a redução média de latência variou entre 5,34\% e 12,70\%. Na configuração mista final M-N-M-M (detecção Medium, classificação Nano e reconhecedores de caracteres Medium), cuja etapa de classificação reflete diretamente a escala Nano, a latência média por imagem caiu de $150{,}61 \pm 15{,}50$~ms (variante apenas YOLO) para $142{,}50 \pm 13{,}16$~ms (variante híbrida), perfazendo uma redução de 5,39\%. Durante o \emph{benchmark} dessa configuração, a heurística HSV resolveu sozinha 90\% das classificações, acionando o classificador \texttt{YOLO26n} apenas nos 10\% restantes; o ganho relativo mais moderado em comparação às escalas maiores decorre do custo já reduzido do classificador Nano frente às etapas dominantes de detecção e leitura de caracteres.
+
+\subsection{Desempenho Integrado do Pipeline}
+\label{sec:results_integrated}
+
+O pipeline completo na configuração M-N-M-M híbrida foi avaliado sobre o conjunto independente de 172 imagens de teste. A Fig.~\ref{fig:funnel} resume os resultados acumulados ao longo de cada estágio decisório do fluxo hierárquico.
+
+\Figure[t!](topskip=0pt, botskip=0pt, midskip=0pt)[width=0.98\columnwidth]{funil_resultados_pipeline_pt.pdf}{Funil de resultados por estágio do pipeline completo de ALPR sobre o conjunto independente de avaliação ($N = 172$).\label{fig:funnel}}
+
+A detecção conjunta e a validação espacial entre veículo e placa foram bem-sucedidas em 167 das 172 imagens avaliadas (97,1\%). As cinco falhas registradas ocorreram em cenários com severa limitação de escala da placa ou oclusão acentuada, e nenhuma associação espacial fora dos limites do veículo foi aceita pelo limiar $\tau = 0{,}35$, demonstrando a efetividade do filtro geométrico na contenção de falsos positivos.
+
+Entre as 167 placas válidas detectadas, 161 receberam a classificação correta do padrão veicular (96,4\% de acurácia condicional, correspondente a 93,6\% sobre o conjunto inicial de 172 imagens). Apenas seis recortes foram encaminhados ao detector especializado incorreto, evidenciando que a maior parcela dos erros residuais não decorre do roteamento entre os padrões Mercosul e legado, mas sim do estágio posterior de reconhecimento individual dos caracteres. Ressalta-se que a etapa de validação por Regex processa todas as 167 placas detectadas independentemente de a classificação do padrão estar correta; por essa razão, os ``$-37$ Erros sintáticos irrecuperáveis'' apresentados na Fig.~\ref{fig:funnel} referem-se ao universo de 167 detecções válidas ($167 - 37 = 130$), e não apenas às 161 classificações corretas.
+
+\subsection{Reconhecimento de Caracteres e Validação por Gramática}
+\label{sec:results_ocr_grammar}
+
+Sob o critério estrito de correspondência exata em nível de caractere, o sistema completo reconheceu integralmente 115 das 172 imagens de avaliação (66,9\% de acurácia ponta a ponta). Além das cinco imagens perdidas ainda na etapa de detecção (2,9\%), 52 imagens (30,2\%) apresentaram ao menos um caractere incorreto, o que invalida integralmente a leitura sob o critério de acerto exato.
+
+Após a aplicação da correção posicional orientada por máscara e da validação sintática por expressão regular, 130 das 167 placas detectadas atenderam ao formato estrutural esperado (77,8\% de conformidade entre placas detectadas, equivalente a 75,6\% do total de entrada). Nesse conjunto aprovado sintaticamente, incluem-se 11 placas cuja sequência bruta inicial era estruturalmente inconsistente e que foram recuperadas com sucesso para o formato válido pelas regras de substituição entre caracteres visualmente ambíguos.
+
+Entre as 130 sequências aprovadas pela gramática, 115 corresponderam exatamente à referência real (\emph{ground truth}), alcançando uma taxa de acerto exato de 88,5\% entre as saídas aceitas. As 15 sequências restantes (correspondentes aos ``$-15$ Erros de reconhecimento de caracteres'' na Fig.~\ref{fig:funnel}) apresentaram formato sintaticamente válido, porém continham ao menos uma substituição entre caracteres da mesma categoria posicional (por exemplo, confusão entre letras distintas em posição alfabética ou entre dígitos em posição numérica). Ressalta-se que as 11 saídas recuperadas para o formato estrutural válido não correspondem necessariamente, em sua totalidade, à referência real.
+
+Esse comportamento explicita o escopo de atuação das restrições gramaticais: elas são eficazes para reparar violações de classe caractere--posição e para bloquear a emissão de sequências malformadas, mas não conseguem corrigir trocas plausíveis que respeitam a máscara esperada. A distância observada entre os 97,1\% de sucesso na detecção/associação e os 66,9\% de acerto estrito ponta a ponta confirma o reconhecimento individual de caracteres como o principal gargalo remanescente do pipeline. Em conjunto, os resultados experimentais corroboram a hipótese de que a introdução de contexto geométrico e restrições estruturais limita a propagação de predições inconsistentes entre estágios, embora a avaliação integrada atual mensure esses mecanismos em conjunto, cabendo a estudos futuros de ablação isolar a contribuição individual de cada componente.
 
 \section{Conclusão}
 \label{sec:conclusion}
