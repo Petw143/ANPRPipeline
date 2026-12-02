@@ -656,7 +656,7 @@ def quantizar_onnx_int8_seletivo(
 
         print(
             f"  [QUANT-SELETIVA] Quantizando Conv (QDQ INT8) com {len(imagens)} imgs | "
-            f"excluídos={len(nos_excluidos)} nós ({prefixo or 'nenhum'})...",
+            f"mantidos em FP32={len(nos_excluidos)} nós ({prefixo or 'nenhum'})...",
             flush=True,
         )
         leitor = _LeitorCalibracao(imagens, input_name, imgsz)
@@ -1101,7 +1101,7 @@ def criar_parser() -> argparse.ArgumentParser:
         "--quantizar-cabeca-detect",
         action="store_true",
         help=(
-            "Desativa a exclusão automática da cabeça Detect na quantização ONNX INT8 "
+            "Desativa a preservação automática da cabeça Detect em FP32 na quantização ONNX INT8 "
             "(volta ao helper padrão do Ultralytics, sujeito a cls_max=0.0)."
         ),
     )
