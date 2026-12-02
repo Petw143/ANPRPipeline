@@ -159,6 +159,39 @@ class ProcessarDiretorioTesteMockTests(unittest.TestCase):
             formato_modelo="onnx",
             device="cpu",
             modo_embarcado=True,
+            imgsz_deteccao=640,
+            imgsz_classificacao=320,
+            imgsz_ocr=640,
+        )
+
+    def test_cli_main_repassa_resolucoes_customizadas(self):
+        with patch("main.processar_diretorio_teste", return_value=[]) as mock_lote:
+            codigo = main.main(
+                [
+                    "--lote",
+                    "--imgsz-deteccao",
+                    "512",
+                    "--imgsz-classificacao",
+                    "224",
+                    "--imgsz-ocr",
+                    "416",
+                ]
+            )
+
+        self.assertEqual(codigo, 0)
+        mock_lote.assert_called_once_with(
+            diretorio_test="Dataset/Test",
+            caminho_rotulos="./Dataset/dataset_rotulos.json",
+            limite=None,
+            debug_preprocessamento=False,
+            usar_classificacao_cor=False,
+            gerar_arquivo_resultados=False,
+            formato_modelo=None,
+            device=None,
+            modo_embarcado=False,
+            imgsz_deteccao=512,
+            imgsz_classificacao=224,
+            imgsz_ocr=416,
         )
 
 
@@ -287,12 +320,127 @@ class FormatoEDevicePipelineTests(unittest.TestCase):
             ],
         )
         self.assertEqual(chamadas_det[0]["device"], "cpu")
+        self.assertNotIn("imgsz", chamadas_det[0])
         self.assertEqual(chamadas_cls[0]["device"], "cpu")
+        self.assertNotIn("imgsz", chamadas_cls[0])
         self.assertEqual(chamadas_ocr[0]["device"], "cpu")
+        self.assertNotIn("imgsz", chamadas_ocr[0])
         self.assertFalse(chamadas_ocr[0]["end2end"])
         self.assertEqual(chamadas_ocr[0]["iou"], 0.25)
         self.assertEqual(resultado["placa"], "RIZ0D33")
         self.assertEqual(resultado["runtime"], {"formato_modelo": "_ncnn_model", "device": "cpu"})
+        self.assertEqual(resultado["resolucoes"], {"deteccao": 640, "classificacao": 320, "ocr": 640})
+
+
+class ResolucoesPipelineTests(unittest.TestCase):
+    def _criar_mocks_pipeline(self):
+        chamadas_det = []
+        chamadas_cls = []
+        chamadas_ocr = []
+
+        class FakeTensor:
+            def __init__(self, arr):
+                self._arr = np.array(arr, dtype=np.float32)
+
+            def cpu(self):
+                return self
+
+            def numpy(self):
+                return self._arr
+
+            def __getitem__(self, item):
+                return self._arr[item]
+
+        class FakeBox:
+            def __init__(self, cls_id, conf, xyxy):
+                self.cls = [cls_id]
+                self.conf = [conf]
+                self.xyxy = [FakeTensor(xyxy)]
+
+        class FakeBoxes:
+            def __init__(self, caixas):
+                self._caixas = caixas
+                self.xyxy = FakeTensor([box.xyxy[0].numpy() for box in caixas])
+                self.cls = FakeTensor([box.cls[0] for box in caixas])
+
+            def __len__(self):
+                return len(self._caixas)
+
+            def __iter__(self):
+                return iter(self._caixas)
+
+        def fake_det(img, **kwargs):
+            chamadas_det.append(kwargs)
+            return [
+                SimpleNamespace(
+                    names={0: "carro", 1: "placa"},
+                    boxes=[
+                        FakeBox(0, 0.95, [10, 10, 290, 290]),
+                        FakeBox(1, 0.92, [50, 120, 250, 180]),
+                    ],
+                )
+            ]
+
+        def fake_cls(img, **kwargs):
+            chamadas_cls.append(kwargs)
+            return [
+                SimpleNamespace(
+                    names={0: "antigo", 1: "mercosul"},
+                    probs=SimpleNamespace(top1=1, top1conf=0.99),
+                )
+            ]
+
+        def fake_ocr(img, **kwargs):
+            chamadas_ocr.append(kwargs)
+            chars = "RIZ0D33"
+            nomes = {i: ch for i, ch in enumerate(chars)}
+            caixas = [
+                FakeBox(i, 0.95, [10 + i * 25, 10, 30 + i * 25, 50])
+                for i in range(len(chars))
+            ]
+            return [SimpleNamespace(names=nomes, boxes=FakeBoxes(caixas))]
+
+        def fake_loader(path, task="detect"):
+            nome = Path(path).name
+            if "detection" in nome:
+                return fake_det
+            if "classification" in nome:
+                return fake_cls
+            return fake_ocr
+
+        return chamadas_det, chamadas_cls, chamadas_ocr, fake_loader
+
+    def test_propaga_resolucoes_customizadas_inclusive_fallback_hsv(self):
+        chamadas_det, chamadas_cls, chamadas_ocr, fake_loader = self._criar_mocks_pipeline()
+
+        with patch("pipeline.cv2.imread", return_value=np.zeros((300, 300, 3), dtype=np.uint8)), \
+             patch("pipeline.carregar_modelo_com_cache", side_effect=fake_loader), \
+             patch("pipeline.classificar_placa_por_cor", return_value=("antigo", 0.50, 2.0)):
+            resultado = pipeline.processar_placa(
+                "fake.jpg",
+                usar_classificacao_cor=True,
+                limiar_confianca_cor=0.80,
+                modo_embarcado=True,
+                imgsz_deteccao=512,
+                imgsz_classificacao=160,
+                imgsz_ocr=320,
+            )
+
+        self.assertEqual(chamadas_det[0]["imgsz"], 512)
+        self.assertEqual(chamadas_cls[0]["imgsz"], 160)
+        self.assertEqual(chamadas_ocr[0]["imgsz"], 320)
+        self.assertEqual(
+            resultado["resolucoes"],
+            {"deteccao": 512, "classificacao": 160, "ocr": 320},
+        )
+
+    def test_rejeita_imgsz_invalido(self):
+        for invalido in (0, -320, True, "640"):
+            with self.subTest(invalido=invalido):
+                with self.assertRaises(ValueError):
+                    pipeline.processar_placa("fake.jpg", imgsz_ocr=invalido)
+                with self.assertRaises(ValueError):
+                    pipeline._validar_imgsz(invalido, "imgsz")
 
 
 if __name__ == "__main__":

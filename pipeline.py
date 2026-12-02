@@ -33,6 +33,23 @@ FORMATOS_MODELO_MAPA = {
     "_ncnn_model": "_ncnn_model",
 }
 
+IMGSZ_PADRAO_DETECCAO = 640
+IMGSZ_PADRAO_CLASSIFICACAO = 320
+IMGSZ_PADRAO_OCR = 640
+
+
+def _validar_imgsz(imgsz, nome_parametro):
+    """
+    Valida que o parâmetro `imgsz` é `None` ou um inteiro positivo estrito.
+    """
+    if imgsz is None:
+        return None
+    if isinstance(imgsz, bool) or not isinstance(imgsz, int) or imgsz <= 0:
+        raise ValueError(
+            f"{nome_parametro} deve ser um inteiro positivo (recebido: {imgsz!r})."
+        )
+    return int(imgsz)
+
 
 def normalizar_formato_modelo(formato_modelo):
     """
@@ -113,7 +130,7 @@ def _anotar_imagem_com_texto(imagem, linhas_texto):
     return img_out
 
 
-def detectar_e_validar_placa(imagem, modelo_deteccao, indice_saida=None, salvar_resultados=True, device=None):
+def detectar_e_validar_placa(imagem, modelo_deteccao, indice_saida=None, salvar_resultados=True, device=None, imgsz=None):
     """
     Etapa 1: Detecta placa e carro, valida posição e retorna crop da placa
     
@@ -122,6 +139,7 @@ def detectar_e_validar_placa(imagem, modelo_deteccao, indice_saida=None, salvar_
         modelo_deteccao: Modelo YOLO de detecção carregado
         indice_saida: Índice numérico usado para nomear a pasta de saída do YOLO
         device: Dispositivo opcional de inferência (ex.: 'cpu', '0')
+        imgsz: Resolução de entrada opcional para a detecção
     Returns:
         tuple: (imagem_placa_cropada, placa_bbox, carro_bbox, confianca_placa)
         
@@ -129,7 +147,8 @@ def detectar_e_validar_placa(imagem, modelo_deteccao, indice_saida=None, salvar_
         PlacaForaDoCarroException: Se a placa não estiver dentro do carro
         ValueError: Se placa ou carro não forem detectados
     """
-    
+    imgsz_validado = _validar_imgsz(imgsz, "imgsz")
+
     # Inferência do modelo de detecção
     nome_saida_placa_carro = f"{indice_saida}_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}" if indice_saida is not None else f"predict_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}"
     kwargs_inferencia = {
@@ -146,6 +165,8 @@ def detectar_e_validar_placa(imagem, modelo_deteccao, indice_saida=None, salvar_
     }
     if device is not None:
         kwargs_inferencia["device"] = device
+    if imgsz_validado is not None:
+        kwargs_inferencia["imgsz"] = imgsz_validado
     results = modelo_deteccao(imagem, **kwargs_inferencia)
     # Extrair detecções
     deteccoes = results[0].boxes
@@ -209,7 +230,7 @@ def detectar_e_validar_placa(imagem, modelo_deteccao, indice_saida=None, salvar_
     return imagem_placa, placa_bbox, carro_bbox, confianca_placa
 
 
-def classificar_tipo_placa(imagem_placa, modelo_classificacao, device=None):
+def classificar_tipo_placa(imagem_placa, modelo_classificacao, device=None, imgsz=None):
     """
     Etapa 2: Classifica a placa como 'mercosul' ou 'antigo'
     
@@ -217,15 +238,20 @@ def classificar_tipo_placa(imagem_placa, modelo_classificacao, device=None):
         imagem_placa: Imagem cropada da placa (numpy array)
         modelo_classificacao: Modelo YOLO de classificação carregado
         device: Dispositivo opcional de inferência (ex.: 'cpu', '0')
+        imgsz: Resolução de entrada opcional para classificação
         
     Returns:
         tuple: (tipo_placa, confianca_classificacao)
         tipo_placa será 'mercosul' ou 'antigo'
     """
+    imgsz_validado = _validar_imgsz(imgsz, "imgsz")
+
     # Inferência do modelo de classificação
     kwargs_inferencia = {"verbose": False}
     if device is not None:
         kwargs_inferencia["device"] = device
+    if imgsz_validado is not None:
+        kwargs_inferencia["imgsz"] = imgsz_validado
     results = modelo_classificacao(imagem_placa, **kwargs_inferencia)
     
     # Obter classe prevista
@@ -236,7 +262,7 @@ def classificar_tipo_placa(imagem_placa, modelo_classificacao, device=None):
     return tipo_placa, confianca
 
 
-def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renavam, salvar_resultados=True, device=None):
+def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renavam, salvar_resultados=True, device=None, imgsz=None):
     """
     Etapa 3: Detecta caracteres, ordena e valida com regex
     
@@ -246,10 +272,13 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
         modelo_piv: Modelo YOLO para caracteres Mercosul (PIV)
         modelo_renavam: Modelo YOLO para caracteres Antigo (RENAVAM)
         device: Dispositivo opcional de inferência (ex.: 'cpu', '0')
+        imgsz: Resolução de entrada opcional para o OCR
         
     Returns:
         tuple: (placa_final, valida, confianca_media_caracteres, placa_bruta)
     """
+    imgsz_validado = _validar_imgsz(imgsz, "imgsz")
+
     # Selecionar modelo baseado no tipo de placa
     if str(tipo_placa).strip().lower() in {"antigo", "renavam"}:
         modelo_caracteres = modelo_renavam
@@ -275,6 +304,8 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
     }
     if device is not None:
         kwargs_ocr["device"] = device
+    if imgsz_validado is not None:
+        kwargs_ocr["imgsz"] = imgsz_validado
     results = modelo_caracteres(imagem_placa, **kwargs_ocr)
     
     # Ordenar caracteres diretamente pelas caixas sem serializar JSON no hot path
@@ -326,7 +357,10 @@ def processar_placa(imagem_path,
                     retornar_entradas_benchmark=False,
                     modo_embarcado=False,
                     formato_modelo=None,
-                    device=None):
+                    device=None,
+                    imgsz_deteccao=IMGSZ_PADRAO_DETECCAO,
+                    imgsz_classificacao=IMGSZ_PADRAO_CLASSIFICACAO,
+                    imgsz_ocr=IMGSZ_PADRAO_OCR):
     """
     Função principal do pipeline que orquestra todas as etapas
     
@@ -354,9 +388,28 @@ def processar_placa(imagem_path,
         formato_modelo: Formato opcional para resolver a extensão/sufixo dos modelos
             ('.pt', '.onnx', '.engine', '_ncnn_model' ou 'pt', 'onnx', 'engine', 'ncnn').
         device: Dispositivo opcional de inferência repassado ao YOLO (ex.: 'cpu', '0').
+        imgsz_deteccao: Resolução de entrada para a etapa de detecção (padrão: 640).
+        imgsz_classificacao: Resolução de entrada para o classificador YOLO (padrão: 320).
+        imgsz_ocr: Resolução de entrada para a etapa de OCR de caracteres (padrão: 640).
     Returns:
         dict: Dicionário com todas as informações da placa processada
     """
+    imgsz_det_efetivo = (
+        IMGSZ_PADRAO_DETECCAO
+        if imgsz_deteccao is None
+        else _validar_imgsz(imgsz_deteccao, "imgsz_deteccao")
+    )
+    imgsz_cls_efetivo = (
+        IMGSZ_PADRAO_CLASSIFICACAO
+        if imgsz_classificacao is None
+        else _validar_imgsz(imgsz_classificacao, "imgsz_classificacao")
+    )
+    imgsz_ocr_efetivo = (
+        IMGSZ_PADRAO_OCR
+        if imgsz_ocr is None
+        else _validar_imgsz(imgsz_ocr, "imgsz_ocr")
+    )
+
     if modo_embarcado:
         salvar_crop = False
         debug_preprocessamento = False
@@ -395,6 +448,8 @@ def processar_placa(imagem_path,
     }
     if device is not None:
         kwargs_etapa1["device"] = device
+    if imgsz_det_efetivo != IMGSZ_PADRAO_DETECCAO:
+        kwargs_etapa1["imgsz"] = imgsz_det_efetivo
     imagem_placa, placa_bbox, carro_bbox, conf_deteccao = detectar_e_validar_placa(
         imagem, modelo_deteccao, **kwargs_etapa1
     )
@@ -449,7 +504,11 @@ def processar_placa(imagem_path,
             )
             if modelo_classificacao is None:
                 modelo_classificacao = carregar_modelo_com_cache(modelo_classificacao_path, task='classify')
-            kwargs_etapa2 = {"device": device} if device is not None else {}
+            kwargs_etapa2 = {}
+            if device is not None:
+                kwargs_etapa2["device"] = device
+            if imgsz_cls_efetivo != IMGSZ_PADRAO_CLASSIFICACAO:
+                kwargs_etapa2["imgsz"] = imgsz_cls_efetivo
             tipo_placa_modelo, conf_modelo = classificar_tipo_placa(
                 imagem_para_classificar, modelo_classificacao, **kwargs_etapa2
             )
@@ -458,7 +517,11 @@ def processar_placa(imagem_path,
             metodo_classificacao = "modelo (fallback)"
     else:
         # Classificação pelo modelo YOLO (comportamento original)
-        kwargs_etapa2 = {"device": device} if device is not None else {}
+        kwargs_etapa2 = {}
+        if device is not None:
+            kwargs_etapa2["device"] = device
+        if imgsz_cls_efetivo != IMGSZ_PADRAO_CLASSIFICACAO:
+            kwargs_etapa2["imgsz"] = imgsz_cls_efetivo
         tipo_placa_modelo, conf_modelo = classificar_tipo_placa(
             imagem_para_classificar, modelo_classificacao, **kwargs_etapa2
         )
@@ -506,6 +569,8 @@ def processar_placa(imagem_path,
     kwargs_etapa3 = {"salvar_resultados": salvar_resultados_yolo}
     if device is not None:
         kwargs_etapa3["device"] = device
+    if imgsz_ocr_efetivo != IMGSZ_PADRAO_OCR:
+        kwargs_etapa3["imgsz"] = imgsz_ocr_efetivo
     placa_final, valida, conf_caracteres, placa_bruta = detectar_e_ler_caracteres(
         imagem_placa_processada, tipo_placa, modelo_piv, modelo_renavam, **kwargs_etapa3
     )
@@ -562,6 +627,11 @@ def processar_placa(imagem_path,
                 or "custom"
             ),
             "device": device,
+        },
+        "resolucoes": {
+            "deteccao": imgsz_det_efetivo,
+            "classificacao": imgsz_cls_efetivo,
+            "ocr": imgsz_ocr_efetivo,
         },
     }
 

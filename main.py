@@ -113,6 +113,9 @@ def processar_diretorio_teste(
     formato_modelo=None,
     device=None,
     modo_embarcado=False,
+    imgsz_deteccao=640,
+    imgsz_classificacao=320,
+    imgsz_ocr=640,
 ):
     """
     Processa todas as imagens do diretório de teste e compara com os rótulos.
@@ -145,10 +148,15 @@ def processar_diretorio_teste(
         imagens = imagens[:limite]
 
     print(f"Encontradas {len(imagens)} imagens para processar")
-    if formato_modelo is not None or device is not None:
+    if (
+        formato_modelo is not None
+        or device is not None
+        or (imgsz_deteccao, imgsz_classificacao, imgsz_ocr) != (640, 320, 640)
+    ):
         print(
             f"Formato de modelos: {formato_modelo or 'padrão (.pt)'} | "
             f"Device: {device or 'auto'} | "
+            f"Resoluções (det/cls/ocr): {imgsz_deteccao}/{imgsz_classificacao}/{imgsz_ocr} | "
             f"Modo embarcado: {'Sim' if modo_embarcado else 'Não'}"
         )
     print()
@@ -191,6 +199,9 @@ def processar_diretorio_teste(
                 modo_embarcado=modo_embarcado,
                 formato_modelo=formato_modelo,
                 device=device,
+                imgsz_deteccao=imgsz_deteccao,
+                imgsz_classificacao=imgsz_classificacao,
+                imgsz_ocr=imgsz_ocr,
             )
 
             placa_predita = resultado['placa']
@@ -360,6 +371,9 @@ def processar_imagem_unica(
     formato_modelo=None,
     device=None,
     modo_embarcado=False,
+    imgsz_deteccao=640,
+    imgsz_classificacao=320,
+    imgsz_ocr=640,
 ):
     """Processa uma única imagem e compara com o rótulo"""
     print(f"🔍 Processando imagem: {caminho_imagem}")
@@ -379,6 +393,9 @@ def processar_imagem_unica(
             modo_embarcado=modo_embarcado,
             formato_modelo=formato_modelo,
             device=device,
+            imgsz_deteccao=imgsz_deteccao,
+            imgsz_classificacao=imgsz_classificacao,
+            imgsz_ocr=imgsz_ocr,
         )
 
         placa_predita = resultado['placa']
@@ -470,6 +487,24 @@ def criar_parser():
         "--salvar-json",
         action="store_true",
         help="Salva resultados_pipeline_modelo.json ao final do lote.",
+    )
+    parser.add_argument(
+        "--imgsz-deteccao",
+        type=int,
+        default=640,
+        help="Resolução de entrada da etapa de detecção de placas (padrão: 640).",
+    )
+    parser.add_argument(
+        "--imgsz-classificacao",
+        type=int,
+        default=320,
+        help="Resolução de entrada da etapa de classificação Mercosul/Antigo (padrão: 320).",
+    )
+    parser.add_argument(
+        "--imgsz-ocr",
+        type=int,
+        default=640,
+        help="Resolução de entrada da etapa de OCR de caracteres (padrão: 640).",
     )
     return parser
 
@@ -567,6 +602,9 @@ def main(argv=None):
             formato_modelo=args.formato,
             device=args.device,
             modo_embarcado=args.modo_embarcado,
+            imgsz_deteccao=args.imgsz_deteccao,
+            imgsz_classificacao=args.imgsz_classificacao,
+            imgsz_ocr=args.imgsz_ocr,
         )
         return 0
 
@@ -580,6 +618,9 @@ def main(argv=None):
         formato_modelo=args.formato,
         device=args.device,
         modo_embarcado=args.modo_embarcado,
+        imgsz_deteccao=args.imgsz_deteccao,
+        imgsz_classificacao=args.imgsz_classificacao,
+        imgsz_ocr=args.imgsz_ocr,
     )
     return 0
 
