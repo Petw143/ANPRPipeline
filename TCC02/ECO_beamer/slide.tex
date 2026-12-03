@@ -66,6 +66,58 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
     % =========================================================
     % SEÇÃO 1 — PROBLEMA E MOTIVAÇÃO (B9-03: S02–S03)
     % =========================================================
+    \section{Problema e Motivação}
+
+    % --- S02: A Dor Brasileira e o Cenário de Borda (0:20 - 1:30) ---
+    \begin{frame}{O desafio do reconhecimento de placas no Brasil}
+        \vspace{-0.15cm}
+        \begin{center}
+            \includegraphics[width=0.98\textwidth,height=2.30cm,keepaspectratio]{mosaico_desafios_reais.pdf}
+        \end{center}
+        \vspace{0.10cm}
+        \begin{columns}[c,onlytextwidth]
+            \column{0.47\textwidth}
+            \small
+            \begin{itemize}\setlength{\itemsep}{4pt}
+                \item \ctextbf{Coexistência de padrões:} Antigo (\texttt{LLL-NNNN}) e Mercosul (\texttt{LLLNLNN}).
+                \item \ctextbf{Ambiguidade óptica:} \texttt{O/0}, \texttt{I/1} e \texttt{B/8} sob ângulos oblíquos e sombras.
+                \item \ctextbf{Restrição de borda:} baixa latência, memória e custo computacional.
+            \end{itemize}
+
+            \column{0.50\textwidth}
+            \centering
+            \includegraphics[width=\textwidth,height=2.85cm,keepaspectratio]{comparacao_padroes_placas_pt.pdf}
+        \end{columns}
+    \end{frame}
+
+    % --- S03: Lacuna na Literatura e Hipótese Central (1:30 - 2:30) ---
+    \begin{frame}{Lacuna na literatura e hipótese do trabalho}
+        \vspace{-0.05cm}
+        \begin{center}
+        {\scriptsize
+        \setlength{\tabcolsep}{3.2pt}
+        \renewcommand{\arraystretch}{1.22}
+        \begin{tabular}{@{}lcccc@{}}
+            \toprule
+            \textbf{Abordagem} & \textbf{Antigo + Mercosul} & \textbf{Roteamento} & \textbf{OCR} & \textbf{Embarcados} \\
+            \midrule
+            Fakhrurroja \emph{et al.} (2023) & NR & Não & Generalista & Não \\
+            Shi e Zhao (2023) & Implícita & Não & GRU--CTC & Não \\
+            Amin \emph{et al.} (2025) & NR & Não & Base YOLO & Parcial \\
+            Gao, Mu e Xu (2025) & Implícita & Multicateg. & Unificado & Não \\
+            \rowcolor{unifeisoft}
+            \textbf{Proposto (Este TCC)} & \textbf{Explícita} & \textbf{HSV + YOLO26} & \textbf{Especializado} & \textbf{\emph{Zero-I/O}, INT8} \\
+            \bottomrule
+        \end{tabular}
+        }
+        \end{center}
+
+        \vspace{0.25cm}
+        \begin{block}{Hipótese Central}
+            \small
+            Combinar \ctextbf{roteamento condicional} (HSV + YOLO26), \ctextbf{especialização de leitura} (Mercosul vs. Antigo) e \ctextbf{validação gramatical} eleva a acurácia sem sacrificar a implantação embarcada.
+        \end{block}
+    \end{frame}
 
     % =========================================================
     % SEÇÃO 2 — ARQUITETURA E DECISÕES (B9-04: S04–S07)
