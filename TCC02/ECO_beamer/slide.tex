@@ -313,7 +313,83 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
         \end{columns}
     \end{frame}
 
-    % (B9-06: S11–S12)
+    % --- S11: Quantização INT8 Seletiva (9:55 - 11:10) ---
+    \begin{frame}{Quantização INT8 seletiva comprime 68\%}
+        \vspace{-0.10cm}
+        \begin{center}
+        {\scriptsize
+        \setlength{\tabcolsep}{4.5pt}
+        \renewcommand{\arraystretch}{1.18}
+        \begin{tabular}{@{}lccccc@{}}
+            \toprule
+            \textbf{Variante ONNX (\texttt{N-N-N-N})} & \textbf{Det.} & \textbf{E2E} & \textbf{CER} & \textbf{Lat. CPU ($\text{ms}$)} & \textbf{Disco ($\text{MiB}$)} \\
+            \midrule
+            ONNX FP32 (referência) & $98{,}84\%$ & $63{,}95\%$ & $0{,}1246$ & $150{,}84$ & $33{,}96$ \\
+            ONNX FP16 & $98{,}84\%$ & $65{,}12\%$ & $0{,}1196$ & $150{,}14$ & $17{,}19$ \\
+            ONNX INT8 padrão & $98{,}84\%$ & $68{,}60\%$ & $0{,}0963$ & $254{,}30$ & $10{,}35$ \\
+            \rowcolor{unifeisoft}
+            \textbf{INT8 Seletivo (\emph{per-tensor})} & $\mathbf{99{,}42\%}$ & $\mathbf{70{,}35\%}$ & $\mathbf{0{,}0797}$ & $\mathbf{173{,}19}$ & $\mathbf{10{,}90}$ \\
+            \bottomrule
+        \end{tabular}
+        }
+        \end{center}
+        \vspace{0.12cm}
+        \begin{columns}[T,onlytextwidth]
+            \column{0.485\textwidth}
+            \begin{block}{\scriptsize Proteção de \texttt{/model.23/} em FP32}
+                \scriptsize
+                \begin{itemize}\setlength{\itemsep}{2pt}
+                    \item Evita esmagar coordenadas (\texttt{0--648 px}) e probabilidades pós-\emph{Sigmoid} (\texttt{0--1}) na mesma escala inteira.
+                    \item \ctextbf{$-$67,9\% disco} (\texttt{33,96 $\to$ 10,90 MiB}), \ctextbf{$-$31,9\% latência} vs.\ INT8 padrão; preserva FP32 (McNemar $p=0{,}117$).
+                \end{itemize}
+            \end{block}
+
+            \column{0.485\textwidth}
+            \begin{block}{\scriptsize Achado em x86: \emph{per-channel} vs.\ \emph{per-tensor}}
+                \scriptsize
+                \begin{itemize}\setlength{\itemsep}{2pt}
+                    \item \emph{Per-channel} recuou (\texttt{65,70\%--68,02\%}) por saturação no acumulador \texttt{INT16} do \emph{backend} \texttt{MLAS} sem \texttt{AVX-512 VNNI}.
+                    \item Restrição ausente em ARM \texttt{DotProd} e TensorRT (\texttt{INT32}).
+                \end{itemize}
+            \end{block}
+        \end{columns}
+    \end{frame}
+
+    % --- S12: Dois Campeões Complementares: Modular vs. YOLO26-OCR (11:10 - 13:00) ---
+    \begin{frame}{Dois campeões: Modular vs.\ \texttt{YOLO26-OCR}}
+        \vspace{-0.22cm}
+        \begin{columns}[c,onlytextwidth]
+            \column{0.69\textwidth}
+            \centering
+            \includegraphics[width=\textwidth,height=3.70cm,keepaspectratio]{comparativo_yolo26_ocr_pt.pdf}
+
+            \column{0.29\textwidth}
+            \centering
+            \includegraphics[width=\textwidth,height=2.95cm,keepaspectratio]{caso_peugeot_comparativo.pdf}
+            \par\vspace{0.02cm}
+            \tiny\textcolor{mutedgray}{Caso real \texttt{34.jpg}: \emph{Zero-Shot Full} lê \texttt{PEU6E07} ($p_{95}=1044\text{ ms}$).}
+        \end{columns}
+        \vspace{0.04cm}
+        \begin{columns}[T,onlytextwidth]
+            \column{0.485\textwidth}
+            \begin{block}{\scriptsize Máxima Acurácia --- Híbrido \texttt{YOLO26-OCR}}
+                \scriptsize
+                \begin{itemize}\setlength{\itemsep}{2pt}
+                    \item Nossa detecção + retificação + \texttt{YOLO26-OCR} \emph{Fine-Tuned} (\emph{Crop}): \ctextbf{90,12\%} (\texttt{155/172}, \texttt{88,0\%} RENAVAM, $\mathrm{CER}=0{,}0299$, McNemar $p=3{,}0\times 10^{-9}$).
+                    \item Sem \emph{fine-tuning} no recorte cai \texttt{$-$27,91 p.p.} (\texttt{62,21\%}).
+                \end{itemize}
+            \end{block}
+
+            \column{0.485\textwidth}
+            \begin{block}{\scriptsize Máxima Eficiência --- Modular \texttt{N-N-N-N + HSV}}
+                \scriptsize
+                \begin{itemize}\setlength{\itemsep}{2pt}
+                    \item \ctextbf{99,72 ms} (\ctextbf{10,03 FPS}) e \ctextbf{18,61 MiB}: \ctextbf{2,20$\times$ mais rápido} e \ctextbf{4,50$\times$ menor} em disco.
+                    \item Opera em Python 3.10 e é \ctextbf{exportável para NCNN} (\texttt{PP-OCRv6} sem suporte NCNN).
+                \end{itemize}
+            \end{block}
+        \end{columns}
+    \end{frame}
 
     % =========================================================
     % SEÇÃO 4 — IMPLANTAÇÃO E CONCLUSÕES (B9-07: S13–S14)
