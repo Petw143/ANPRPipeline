@@ -5,67 +5,103 @@
   "justificativa_cientifica": "Modelos maiores (Medium) nem sempre maximizam o custo-benefício em hardware embarcado (Jetson Orin Nano / Raspberry Pi 5). Medir toda a grade fatorial nas 172 imagens identifica pontos não-dominados e quantifica o impacto real do classificador HSV e da correção posicional Regex conforme a capacidade da rede diminui.",
   "metodologia": "Avaliação fatorial completa 4×2×3 (24 configurações) nas 172 imagens de Dataset/Test/ com modo_embarcado=True, warmup prévio em imagens[0] antes da cronometragem, limpeza de cache entre presets e análise por classe (Mercosul vs. Antigo) + resgate por Regex.",
   "execucao": {
-    "data_hora": "2026-12-01 23:16:20",
-    "data": "2026-12-01",
-    "hora": "23:16:20",
-    "duracao_execucao_s": 1142.35
+    "data_hora": "2026-12-03T06:05:46-03:00",
+    "data": "2026-12-03",
+    "hora": "06:05:46",
+    "duracao_execucao_s": 944.4
   },
   "ambiente": {
     "sistema_operacional": "Linux-7.2.15-300.fc45.x86_64-x86_64-with-glibc2.44",
     "python_versao": "3.10.22",
     "torch_versao": "2.14.1+cpu",
-    "ultralytics_versao": "8.4.67",
+    "ultralytics_versao": "8.4.225",
     "cpu_modelo": "AMD Ryzen 5 PRO 4650U with Radeon Graphics",
     "cpu_nucleos_logicos": 12,
     "gpu_disponivel": false,
     "gpu_nome": "CPU (sem GPU CUDA)",
     "hardware_resumo": "CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics",
-    "git_commit": "9420719"
+    "git_commit": "1f5a145"
   },
   "parametros": {
+    "presets": [
+      "M-N-M-M",
+      "S-N-S-S",
+      "N-N-S-S",
+      "N-N-N-N"
+    ],
+    "modos": [
+      "yolo",
+      "hsv"
+    ],
+    "imgsz_ocr": [
+      640,
+      416,
+      320
+    ],
+    "imgsz_deteccao": 640,
+    "imgsz_classificacao": 320,
     "formato": "pt",
     "device": "cpu",
     "diretorio_imagens": "Dataset/Test",
     "total_imagens": 172,
-    "origem_conversao": "Benchmark/benchmark_test_results/pareto_c402.json"
+    "limiar_cor": 0.85,
+    "telemetria": "auto"
   },
   "origem_dados": {
     "configs_avaliadas": 24,
+    "memoria_processo": {
+      "ram_rss_mb": 1033.7,
+      "ram_pico_mb": 1105.69,
+      "vram_alocada_mb": null,
+      "vram_pico_mb": null
+    },
+    "telemetria_hardware": {
+      "backend": "thermal_sysfs",
+      "ativo": true,
+      "intervalo_s": 1.0,
+      "amostras": 942,
+      "temp_media_c": 76.04,
+      "temp_max_c": 89.0,
+      "potencia_media_w": null,
+      "potencia_max_w": null,
+      "gpu_uso_medio_pct": null,
+      "throttled_detectado": null
+    },
     "pontos_fronteira_pareto": [
+      {
+        "preset": "N-N-S-S",
+        "modo_classificacao": "hsv",
+        "imgsz_ocr": 416,
+        "ocr_pct": 53.5,
+        "latencia_media_ms": 119.72,
+        "fps": 8.35,
+        "tamanho_modelos_mb": 47.14
+      },
       {
         "preset": "N-N-N-N",
         "modo_classificacao": "yolo",
         "imgsz_ocr": 640,
         "ocr_pct": 64.0,
-        "latencia_media_ms": 135.49,
-        "fps": 7.38,
-        "tamanho_modelos_mb": 18.61
-      },
-      {
-        "preset": "N-N-N-N",
-        "modo_classificacao": "hsv",
-        "imgsz_ocr": 640,
-        "ocr_pct": 63.4,
-        "latencia_media_ms": 120.81,
-        "fps": 8.28,
+        "latencia_media_ms": 123.96,
+        "fps": 8.07,
         "tamanho_modelos_mb": 18.61
       },
       {
         "preset": "N-N-N-N",
         "modo_classificacao": "hsv",
         "imgsz_ocr": 416,
-        "ocr_pct": 50.6,
-        "latencia_media_ms": 101.29,
-        "fps": 9.87,
+        "ocr_pct": 49.4,
+        "latencia_media_ms": 99.1,
+        "fps": 10.09,
         "tamanho_modelos_mb": 18.61
       },
       {
         "preset": "N-N-N-N",
         "modo_classificacao": "hsv",
         "imgsz_ocr": 320,
-        "ocr_pct": 37.2,
-        "latencia_media_ms": 93.4,
-        "fps": 10.71,
+        "ocr_pct": 37.8,
+        "latencia_media_ms": 96.33,
+        "fps": 10.38,
         "tamanho_modelos_mb": 18.61
       }
     ]

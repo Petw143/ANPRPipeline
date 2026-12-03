@@ -314,8 +314,9 @@ def gerar_figura_pareto(
             zorder=5,
         )
         deslocamentos = {
-            ("N-N-N-N", "hsv", "320"): (16, -4),
-            ("N-N-N-N", "hsv", "416"): (46, -16),
+            ("N-N-N-N", "hsv", "320"): (18, -4),
+            ("N-N-N-N", "hsv", "416"): (44, -20),
+            ("N-N-S-S", "hsv", "416"): (28, -2),
             ("N-N-N-N", "hsv", "640"): (24, -14),
             ("N-N-N-N", "yolo", "640"): (18, 6),
         }
@@ -356,7 +357,7 @@ def gerar_figura_pareto(
         ax.annotate(
             f"M-N-M-M HSV ({melhor_m['imgsz_ocr']})\n{fmt_pt(ym, 1)}% | {fmt_pt(xm, 1)} ms | {fmt_pt(mb_m, 1)} MiB",
             xy=(xm, ym),
-            xytext=(-135, -36),
+            xytext=(-130, 22),
             textcoords="offset points",
             fontsize=7.0,
             color="#0F172A",

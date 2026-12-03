@@ -234,7 +234,7 @@ def avaliar_configuracao(
     models_root: str | Path = "Models/V26",
     formato: str = "pt",
     device: str = "cpu",
-    limiar_confianca_cor: float = 0.8,
+    limiar_confianca_cor: float = 0.85,
 ) -> dict[str, Any]:
     """Executa uma configuração completa sobre todas as imagens e calcula métricas."""
     caminhos = resolver_caminhos_preset(
@@ -570,8 +570,8 @@ def criar_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--limiar-cor",
         type=float,
-        default=0.8,
-        help="Limiar de confiança da classificação por cor HSV antes do fallback YOLO (padrão: 0.8).",
+        default=0.85,
+        help="Limiar de confiança da classificação por cor HSV antes do fallback YOLO (padrão: 0.85).",
     )
     parser.add_argument(
         "--output-dir",

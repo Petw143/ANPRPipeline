@@ -346,7 +346,7 @@ def processar_placa(imagem_path,
                     #modelo_piv_path="Models/V11ExtraLarge/mercosul_characters.pt",
                     #modelo_renavam_path="Models\V11ExtraLarge/renavam_characters.pt",
                     usar_classificacao_cor=False,
-                    limiar_confianca_cor=0.8,
+                    limiar_confianca_cor=0.85,
                     salvar_crop=False,
                     pasta_crops="crops_placas",
                     debug_preprocessamento=False,
@@ -374,7 +374,7 @@ def processar_placa(imagem_path,
             para classificar Mercosul vs Antigo. Mais rápido (~1ms vs ~20ms), sem GPU.
             Se a confiança da cor for insuficiente, faz fallback para o modelo YOLO.
         limiar_confianca_cor: Confiança mínima da classificação por cor para aceitar
-            sem fallback para o modelo (padrão: 0.8). Só usado quando usar_classificacao_cor=True.
+            sem fallback para o modelo (padrão: 0.85). Só usado quando usar_classificacao_cor=True.
         salvar_crop: Se True, salva a imagem cropada da placa original
         pasta_crops: Pasta onde salvar as imagens cropadas originais
         debug_preprocessamento: Se True, salva imagens de debug (crop original e pré-processada)
