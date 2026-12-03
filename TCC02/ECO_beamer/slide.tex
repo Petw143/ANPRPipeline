@@ -115,7 +115,7 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
         \vspace{0.25cm}
         \begin{block}{Hipótese Central}
             \small
-            Combinar \ctextbf{roteamento condicional} (HSV + YOLO26), \ctextbf{especialização de leitura} (Mercosul vs. Antigo) e \ctextbf{validação gramatical} eleva a acurácia sem sacrificar a implantação embarcada.
+            Combinar \ctextbf{roteamento condicional} (HSV + YOLO26), \ctextbf{especialização de leitura} (Mercosul \emph{vs.} Antigo) e \ctextbf{validação gramatical} eleva a acurácia sem sacrificar a implantação embarcada.
         \end{block}
     \end{frame}
 
@@ -170,7 +170,7 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
             \raggedright\scriptsize
             \begin{itemize}\setlength{\itemsep}{2pt}
                 \item \emph{Early-exit} em $|\theta| \le 3^\circ$ poupa CPU e evita distorção.
-                \item \emph{Upscaling} \texttt{320$\times$100}: \ctextbf{36$\times$ menos pixels} ($67{,}5\% \to 70{,}0\%$ na calibração).
+                \item \emph{Upscaling} \texttt{320$\times$100}: \ctextbf{36$\times$ menos píxeis} ($67{,}5\% \to 70{,}0\%$ na calibração).
             \end{itemize}
         \end{columns}
     \end{frame}
@@ -223,7 +223,7 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
                 \begin{enumerate}\setlength{\itemsep}{4pt}
                     \item \ctextbf{Código:} \emph{Zero-I/O}, \emph{lazy loading} e sem JSON no \emph{hot path}.
                     \item \ctextbf{Escala e resolução:} ablação \texttt{imgsz} + Fronteira de Pareto.
-                    \item \ctextbf{Runtimes:} exportação ONNX, NCNN e TensorRT.
+                    \item \ctextbf{\emph{Runtimes}:} exportação ONNX, NCNN e TensorRT.
                     \item \ctextbf{Quantização:} PTQ INT8 seletivo com calibração por etapa (\emph{pruning} descartado).
                 \end{enumerate}
             \end{block}
@@ -282,7 +282,7 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
         \end{columns}
         \vspace{0.05cm}
         \begin{center}
-            \scriptsize\textcolor{mutedgray}{Varredura \emph{a posteriori} com platô estável: $[0{,}85;\,0{,}95]$ sustenta $95{,}91\%$; $0{,}80$ vs.\ $0{,}85$ difere em $1$ placa.}
+            \scriptsize\textcolor{mutedgray}{Varredura \emph{a posteriori} com platô estável: $[0{,}85;\,0{,}95]$ sustenta $95{,}91\%$; $0{,}80$ \emph{vs.}\ $0{,}85$ difere em $1$ placa.}
         \end{center}
     \end{frame}
 
@@ -307,7 +307,7 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
                 \scriptsize
                 \begin{itemize}\setlength{\itemsep}{2pt}
                     \item \texttt{N-N-N-N}: 3 de 4 pontos não dominados (\ctextbf{18,61 MiB}, \texttt{6,95$\times$} menor).
-                    \item \ctextbf{63,95\%} vs.\ \texttt{58,72\%} (\texttt{M-N-M-M}): equivalência (McNemar $p=0{,}200$) com \ctextbf{5,21$\times$ menos latência} (\texttt{99,72 ms} / \texttt{10,03 FPS}).
+                    \item \ctextbf{63,95\%} \emph{vs.}\ \texttt{58,72\%} (\texttt{M-N-M-M}): equivalência (McNemar $p=0{,}200$) com \ctextbf{5,21$\times$ menos latência} (\texttt{99,72 ms} / \texttt{10,03 FPS}).
                 \end{itemize}
             \end{block}
         \end{columns}
@@ -340,12 +340,12 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
                 \scriptsize
                 \begin{itemize}\setlength{\itemsep}{2pt}
                     \item Evita esmagar coordenadas (\texttt{0--648 px}) e probabilidades pós-\emph{Sigmoid} (\texttt{0--1}) na mesma escala inteira.
-                    \item \ctextbf{$-$67,9\% disco} (\texttt{33,96 $\to$ 10,90 MiB}), \ctextbf{$-$31,9\% latência} vs.\ INT8 padrão; preserva FP32 (McNemar $p=0{,}117$).
+                    \item \ctextbf{$-$67,9\% disco} (\texttt{33,96 $\to$ 10,90 MiB}), \ctextbf{$-$31,9\% latência} \emph{vs.}\ INT8 padrão; preserva FP32 (McNemar $p=0{,}117$).
                 \end{itemize}
             \end{block}
 
             \column{0.485\textwidth}
-            \begin{block}{\scriptsize Achado em x86: \emph{per-channel} vs.\ \emph{per-tensor}}
+            \begin{block}{\scriptsize Achado em x86: \emph{per-channel} \emph{vs.}\ \emph{per-tensor}}
                 \scriptsize
                 \begin{itemize}\setlength{\itemsep}{2pt}
                     \item \emph{Per-channel} recuou (\texttt{65,70\%--68,02\%}) por saturação no acumulador \texttt{INT16} do \emph{backend} \texttt{MLAS} sem \texttt{AVX-512 VNNI}.
@@ -356,7 +356,7 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
     \end{frame}
 
     % --- S12: Dois Campeões Complementares: Modular vs. YOLO26-OCR (11:10 - 13:00) ---
-    \begin{frame}{Dois campeões: Modular vs.\ \texttt{YOLO26-OCR}}
+    \begin{frame}{Dois campeões: Modular \emph{vs.}\ \texttt{YOLO26-OCR}}
         \vspace{-0.22cm}
         \begin{columns}[c,onlytextwidth]
             \column{0.69\textwidth}
@@ -486,11 +486,11 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
             \vspace{0.08cm}
             \begin{block}{\scriptsize HSV na GPU RTX 5090}
                 \scriptsize
-                HSV consome \ctextbf{0,39 $\pm$ 0,19 ms} vs.\ \texttt{7,91--40,24 ms} das redes YOLO26 (\ctextbf{$-$95,12\% a $-$99,04\%} na Etapa 2).
+                HSV consome \ctextbf{0,39 $\pm$ 0,19 ms} \emph{vs.}\ \texttt{7,91--40,24 ms} das redes YOLO26 (\ctextbf{$-$95,12\% a $-$99,04\%} na Etapa 2).
             \end{block}
 
             \column{0.51\textwidth}
-            \begin{block}{\scriptsize Bancada RTX 5090: \texttt{YOLO26n} vs.\ \texttt{YOLO26m}}
+            \begin{block}{\scriptsize Bancada RTX 5090: \texttt{YOLO26n} \emph{vs.}\ \texttt{YOLO26m}}
                 \centering\scriptsize
                 \setlength{\tabcolsep}{3.5pt}
                 \renewcommand{\arraystretch}{1.18}
@@ -540,9 +540,9 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
         \begin{block}{\scriptsize Testes Exatos de McNemar e Intervalos de Wilson (95\%)}
             \scriptsize
             \begin{itemize}\setlength{\itemsep}{2pt}
-                \item \texttt{N-N-N-N + HSV} ($63{,}95\%$, IC $[56{,}55; 70{,}75]$) vs.\ \texttt{M-N-M-M} ($58{,}72\%$, IC $[51{,}25; 65{,}81]$): \ctextbf{$p = 0{,}200$} (equivalência).
-                \item INT8 Seletivo vs.\ FP32: \ctextbf{$p = 0{,}117$} global ($p = 0{,}453$ Mercosul; $p = 0{,}024$ em \texttt{RENAVAM\_Chars} por ruído pré-NMS).
-                \item \texttt{YOLO26-OCR} \emph{Fine-Tuned} (\emph{Crop}, $90{,}12\%$) vs.\ \emph{Full}: \ctextbf{$p = 6{,}6\times 10^{-5}$}; vs.\ Modular: \ctextbf{$p = 3{,}0\times 10^{-9}$}.
+                \item \texttt{N-N-N-N + HSV} ($63{,}95\%$, IC $[56{,}55; 70{,}75]$) \emph{vs.}\ \texttt{M-N-M-M} ($58{,}72\%$, IC $[51{,}25; 65{,}81]$): \ctextbf{$p = 0{,}200$} (equivalência).
+                \item INT8 Seletivo \emph{vs.}\ FP32: \ctextbf{$p = 0{,}117$} global ($p = 0{,}453$ Mercosul; $p = 0{,}024$ em \texttt{RENAVAM\_Chars} por ruído pré-NMS).
+                \item \texttt{YOLO26-OCR} \emph{Fine-Tuned} (\emph{Crop}, $90{,}12\%$) \emph{vs.}\ \emph{Full}: \ctextbf{$p = 6{,}6\times 10^{-5}$}; \emph{vs.}\ Modular: \ctextbf{$p = 3{,}0\times 10^{-9}$}.
             \end{itemize}
         \end{block}
     \end{frame}
@@ -562,10 +562,10 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
             \end{block}
 
             \column{0.485\textwidth}
-            \begin{block}{\scriptsize Hipótese de \emph{Domain Shift} (N vs.\ M)}
+            \begin{block}{\scriptsize Hipótese de \emph{Domain Shift} (N \emph{vs.}\ M)}
                 \scriptsize
                 \begin{itemize}\setlength{\itemsep}{3pt}
-                    \item Em \texttt{RENAVAM\_Chars}, \texttt{YOLO26n} tem menor $\mathrm{mAP}_{50\text{--}95}$ de validação (\texttt{0,9173} vs.\ \texttt{0,9460} do \texttt{Medium}), mas supera no \emph{hold-out} (\ctextbf{54,0\%} vs.\ \texttt{40,0\%}).
+                    \item Em \texttt{RENAVAM\_Chars}, \texttt{YOLO26n} tem menor $\mathrm{mAP}_{50\text{--}95}$ de validação (\texttt{0,9173} \emph{vs.}\ \texttt{0,9460} do \texttt{Medium}), mas supera no \emph{hold-out} (\ctextbf{54,0\%} \emph{vs.}\ \texttt{40,0\%}).
                     \item Consistente com \emph{domain shift} entre recortes esticados no Roboflow e recortes reais de teste.
                     \item No global, McNemar confirma equivalência ($p=0{,}200$) com \texttt{5,21$\times$} menos latência em CPU.
                 \end{itemize}
