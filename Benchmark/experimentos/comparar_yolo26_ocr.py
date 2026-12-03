@@ -177,19 +177,76 @@ def distancia_levenshtein(a: str, b: str) -> int:
     return anterior[-1]
 
 
-def calcular_cer(predicao: str, referencia: str) -> float:
-    """Calcula Character Error Rate (Levenshtein / comprimento da referência)."""
-    ref = normalizar_texto_ocr(referencia)
+def extrair_placas_referencia(referencia: Any) -> list[str]:
+    """
+    Extrai uma lista normalizada de placas de referência a partir de ``str``,
+    ``list``/``tuple`` ou dicionário ``{"placa": ...}`` (cenas com múltiplas placas).
+    """
+    if isinstance(referencia, dict):
+        valor = referencia.get("placa", "")
+    else:
+        valor = referencia
+
+    if isinstance(valor, (list, tuple)):
+        brutos = valor
+    elif valor is None:
+        brutos = []
+    else:
+        brutos = [valor]
+
+    placas: list[str] = []
+    for item in brutos:
+        norm = normalizar_texto_ocr(item)
+        if norm:
+            placas.append(norm)
+    return placas
+
+
+def _formatar_placas_referencia(rotulo: dict[str, Any]) -> str:
+    """Formata referência única ou multi-placa para gravação legível em CSV."""
+    placas = extrair_placas_referencia(rotulo)
+    return "|".join(placas)
+
+
+def _formatar_modelo_referencia(rotulo: dict[str, Any]) -> str:
+    """Preserva modelo unitário ('mercosul'/'antigo') e serializa listas com '|'."""
+    modelo = rotulo.get("modelo")
+    if isinstance(modelo, (list, tuple)):
+        return "|".join(str(m).strip().lower() for m in modelo if str(m).strip())
+    return str(modelo or "").strip().lower()
+
+
+def calcular_cer(predicao: str, referencia: Any) -> float:
+    """
+    Calcula Character Error Rate (Levenshtein / comprimento da referência).
+    Quando há múltiplas placas válidas na cena, retorna o menor CER entre elas.
+    """
     pred = normalizar_texto_ocr(predicao)
+    if isinstance(referencia, (dict, list, tuple)):
+        refs = extrair_placas_referencia(referencia)
+        if not refs:
+            return 0.0 if not pred else 1.0
+        return min(calcular_cer(pred, ref) for ref in refs)
+
+    ref = normalizar_texto_ocr(referencia)
     if not ref:
         return 0.0 if not pred else 1.0
     return round(distancia_levenshtein(pred, ref) / float(len(ref)), 4)
 
 
-def calcular_acuracia_posicional(predicao: str, referencia: str) -> float:
-    """Calcula fração de posições exatas idênticas em relação à placa esperada."""
-    ref = normalizar_texto_ocr(referencia)
+def calcular_acuracia_posicional(predicao: str, referencia: Any) -> float:
+    """
+    Calcula fração de posições exatas idênticas em relação à placa esperada.
+    Quando há múltiplas placas válidas na cena, retorna a maior acurácia posicional.
+    """
     pred = normalizar_texto_ocr(predicao)
+    if isinstance(referencia, (dict, list, tuple)):
+        refs = extrair_placas_referencia(referencia)
+        if not refs:
+            return 1.0 if not pred else 0.0
+        return max(calcular_acuracia_posicional(pred, ref) for ref in refs)
+
+    ref = normalizar_texto_ocr(referencia)
     if not ref:
         return 1.0 if not pred else 0.0
     acertos = sum(1 for ch_p, ch_r in zip(pred, ref) if ch_p == ch_r)
@@ -627,8 +684,8 @@ def avaliar_braco_pipeline(
     try:
         for p in imagens:
             rotulo = rotulos.get(p.name) or {}
-            placa_esperada = str(rotulo.get("placa", "")).strip().upper()
-            modelo_esperado = str(rotulo.get("modelo", "")).strip().lower()
+            placa_esperada = _formatar_placas_referencia(rotulo)
+            modelo_esperado = _formatar_modelo_referencia(rotulo)
             t0 = time.perf_counter()
             try:
                 res = pipeline.processar_placa(
@@ -653,8 +710,8 @@ def avaliar_braco_pipeline(
                 if valida:
                     validas_regex += 1
 
-                acertou_bruto = comparar_placa_com_rotulo(placa_bruta, placa_esperada)
-                acertou_final = comparar_placa_com_rotulo(placa_final, placa_esperada)
+                acertou_bruto = comparar_placa_com_rotulo(placa_bruta, rotulo)
+                acertou_final = comparar_placa_com_rotulo(placa_final, rotulo)
                 somente_regex = (not acertou_bruto) and acertou_final
                 if somente_regex:
                     passou_regex += 1
@@ -672,9 +729,9 @@ def avaliar_braco_pipeline(
                         "passou_somente_por_regex": somente_regex,
                         "acertou_bruto": acertou_bruto,
                         "acertou_final": acertou_final,
-                        "cer_bruto": calcular_cer(placa_bruta, placa_esperada),
-                        "cer_final": calcular_cer(placa_final, placa_esperada),
-                        "acuracia_posicional": calcular_acuracia_posicional(placa_final, placa_esperada),
+                        "cer_bruto": calcular_cer(placa_bruta, rotulo),
+                        "cer_final": calcular_cer(placa_final, rotulo),
+                        "acuracia_posicional": calcular_acuracia_posicional(placa_final, rotulo),
                         "confianca_ocr": float(res.get("confianca", {}).get("caracteres_media", 0.0)),
                         "latencia_ms": round(lat_ms, 2),
                         "latencia_ocr_isolada_ms": round(lat_ms, 2),
@@ -867,8 +924,8 @@ def avaliar_braco_yolo26_ocr(
     try:
         for p in imagens:
             rotulo = rotulos.get(p.name) or {}
-            placa_esperada = str(rotulo.get("placa", "")).strip().upper()
-            modelo_esperado = str(rotulo.get("modelo", "")).strip().lower()
+            placa_esperada = _formatar_placas_referencia(rotulo)
+            modelo_esperado = _formatar_modelo_referencia(rotulo)
             imagem_bgr = cv2.imread(str(p))
             if imagem_bgr is None:
                 erros_gerais += 1
@@ -925,8 +982,8 @@ def avaliar_braco_yolo26_ocr(
                 if cand["valida_corrigida"]:
                     validas_regex += 1
 
-                acertou_bruto = comparar_placa_com_rotulo(cand["placa_bruta"], placa_esperada)
-                acertou_final = comparar_placa_com_rotulo(cand["placa_corrigida"], placa_esperada)
+                acertou_bruto = comparar_placa_com_rotulo(cand["placa_bruta"], rotulo)
+                acertou_final = comparar_placa_com_rotulo(cand["placa_corrigida"], rotulo)
                 somente_regex = (not acertou_bruto) and acertou_final
                 if somente_regex:
                     passou_regex += 1
@@ -944,10 +1001,10 @@ def avaliar_braco_yolo26_ocr(
                         "passou_somente_por_regex": somente_regex,
                         "acertou_bruto": acertou_bruto,
                         "acertou_final": acertou_final,
-                        "cer_bruto": calcular_cer(cand["placa_bruta"], placa_esperada),
-                        "cer_final": calcular_cer(cand["placa_corrigida"], placa_esperada),
+                        "cer_bruto": calcular_cer(cand["placa_bruta"], rotulo),
+                        "cer_final": calcular_cer(cand["placa_corrigida"], rotulo),
                         "acuracia_posicional": calcular_acuracia_posicional(
-                            cand["placa_corrigida"], placa_esperada
+                            cand["placa_corrigida"], rotulo
                         ),
                         "confianca_ocr": cand["confianca_media"],
                         "latencia_ms": round(lat_ms, 2),

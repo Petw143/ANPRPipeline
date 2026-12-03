@@ -12,6 +12,7 @@ from Benchmark.experimentos.comparar_yolo26_ocr import (
     decodificar_ctc_logits,
     distancia_levenshtein,
     extrair_candidato_placa_ocr,
+    extrair_placas_referencia,
     main,
     normalizar_texto_ocr,
     tabela_compatibilidade_exportacao,
@@ -26,6 +27,15 @@ class CompararYOLO26OCRTests(unittest.TestCase):
         self.assertEqual(calcular_cer("RIZOD33", "RIZ0D33"), round(1 / 7, 4))
         self.assertEqual(calcular_cer("", "ABC1234"), 1.0)
         self.assertEqual(calcular_acuracia_posicional("RIZOD33", "RIZ0D33"), round(6 / 7, 4))
+
+    def test_metricas_suportam_rotulo_multiplaca_sem_serializar_lista(self):
+        rotulo_121 = {"placa": ["FWA6B37", "FHH7F08"], "modelo": ["mercosul", "mercosul"]}
+        self.assertEqual(extrair_placas_referencia(rotulo_121), ["FWA6B37", "FHH7F08"])
+        self.assertEqual(calcular_cer("FWA6B37", rotulo_121), 0.0)
+        self.assertEqual(calcular_cer("FHH7F08", rotulo_121), 0.0)
+        self.assertEqual(calcular_cer("FWA6G37", rotulo_121), round(1 / 7, 4))
+        self.assertEqual(calcular_acuracia_posicional("FWA6B37", rotulo_121), 1.0)
+        self.assertEqual(calcular_acuracia_posicional("FWA6G37", rotulo_121), round(6 / 7, 4))
 
     def test_extrair_candidato_filtra_ruidos_e_aplica_regex(self):
         registros = [

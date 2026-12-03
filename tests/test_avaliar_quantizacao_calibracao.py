@@ -8,6 +8,8 @@ from Benchmark.experimentos.avaliar_quantizacao_calibracao import (
     resolver_caminhos_variante,
     resumir_fidelidade_indomain,
 )
+from Benchmark.experimentos.comparar_yolo26_ocr import calcular_cer, extrair_placas_referencia
+from main import comparar_placa_com_rotulo
 
 
 class AvaliarQuantizacaoCalibracaoTests(unittest.TestCase):
@@ -46,6 +48,13 @@ class AvaliarQuantizacaoCalibracaoTests(unittest.TestCase):
             resolver_caminhos_variante("inexistente")
 
         main(["--dry-run", "--limite", "5"])
+
+    def test_rotulo_multiplaca_nao_stringifica_lista_na_avaliacao(self):
+        rotulo_121 = {"placa": ["FWA6B37", "FHH7F08"], "modelo": ["mercosul", "mercosul"]}
+        self.assertEqual(extrair_placas_referencia(rotulo_121), ["FWA6B37", "FHH7F08"])
+        self.assertTrue(comparar_placa_com_rotulo("FWA6B37", rotulo_121))
+        self.assertTrue(comparar_placa_com_rotulo("FHH7F08", rotulo_121))
+        self.assertEqual(calcular_cer("FYA6B37", rotulo_121), round(1 / 7, 4))
 
 
 if __name__ == "__main__":

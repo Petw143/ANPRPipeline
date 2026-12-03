@@ -39,6 +39,7 @@ from Benchmark.experimentos.avaliar_pareto import listar_imagens_avaliacao
 from Benchmark.experimentos.comparar_yolo26_ocr import (
     _resumir_latencias,
     calcular_cer,
+    extrair_placas_referencia,
     normalizar_texto_ocr,
 )
 from Benchmark.experimentos.metadados_experimento import (
@@ -553,8 +554,9 @@ def avaliar_variante_172(
     try:
         for p in imagens:
             rotulo = rotulos.get(p.name) or {}
-            placa_esperada = str(rotulo.get("placa", "")).strip().upper()
-            modelo_esperado = str(rotulo.get("modelo", "")).strip().lower()
+            placas_ref = extrair_placas_referencia(rotulo)
+            modelo_bruto = rotulo.get("modelo")
+            modelo_esperado = modelo_bruto.strip().lower() if isinstance(modelo_bruto, str) else ""
             t0 = time.perf_counter()
             try:
                 res = pipeline.processar_placa(
@@ -575,8 +577,8 @@ def avaliar_variante_172(
                 if res.get("valida"):
                     validas_regex += 1
 
-                ac_bruto = comparar_placa_com_rotulo(placa_bruta, placa_esperada)
-                ac_final = comparar_placa_com_rotulo(placa_final, placa_esperada)
+                ac_bruto = comparar_placa_com_rotulo(placa_bruta, rotulo)
+                ac_final = comparar_placa_com_rotulo(placa_final, rotulo)
                 if ac_bruto:
                     ocr_bruto_ok += 1
                 if ac_final:
@@ -588,11 +590,11 @@ def avaliar_variante_172(
                 if (not ac_bruto) and ac_final:
                     passou_regex += 1
 
-                if placa_esperada:
-                    cers.append(calcular_cer(placa_final, placa_esperada))
+                if placas_ref:
+                    cers.append(calcular_cer(placa_final, rotulo))
             except (ValueError, PlacaForaDoCarroException, Exception):
                 tempos_ms.append((time.perf_counter() - t0) * 1000.0)
-                if placa_esperada:
+                if placas_ref:
                     cers.append(1.0)
     finally:
         telemetria_resumo = coletor.parar()
