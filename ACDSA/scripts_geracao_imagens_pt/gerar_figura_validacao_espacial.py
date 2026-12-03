@@ -259,7 +259,7 @@ def gerar_figura_validacao_espacial(
 
     ax_img.text(
         -0.01, 0.01,
-        f"escore_total = {fmt_pt(score_total, 3)}   limiar = {fmt_pt(limiar_score, 2)}\ndecisão = {decisao}",
+        f"score_total = {fmt_pt(score_total, 3)}   limiar = {fmt_pt(limiar_score, 2)}\ndecisão = {decisao}",
         transform=ax_img.transAxes, fontsize=8.8, va="bottom", ha="left", color=COR_TEXTO,
         bbox=dict(facecolor="white", edgecolor=COR_CINZA, linewidth=0.7, alpha=0.97, boxstyle="round,pad=0.25"),
         zorder=10,
