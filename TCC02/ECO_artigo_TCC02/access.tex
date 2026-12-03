@@ -23,7 +23,7 @@
 \begin{document}
 \history{Graduação em Engenharia de Computação}
 \doi{Trabalho de Conclusão de Curso.}
-\dataDaDefesa{xx{\slash}xx{\slash}2026}
+\dataDaDefesa{09{\slash}12{\slash}2026}
 \title{Um Pipeline Hierárquico Sensível ao Contexto para Reconhecimento Automático de Placas Veiculares}
 \author{\uppercase{Pedro H. S. Barbosa},                                         %primeiro autor
         \uppercase{Talles A. Morais},                                            %segundo autor
@@ -85,7 +85,7 @@ As principais contribuições deste trabalho são:
     \item comparativo controlado de seis braços ($172$ imagens) frente ao \texttt{YOLO26-OCR} (\emph{zero-shot} e \emph{fine-tuned}), com código e resultados públicos \cite{anprpipeline_repo}.
 \end{itemize}
 
-O restante do artigo está organizado conforme o padrão institucional: a Seção~\ref{sec:related_work} apresenta a Revisão Bibliográfica; a Seção~\ref{sec:methodology} detalha a Metodologia, os conjuntos de dados e as otimizações embarcadas; a Seção~\ref{sec:results} discute os Resultados e o comparativo com \texttt{YOLO26-OCR}; e a Seção~\ref{sec:conclusion} traz a Conclusão, seguida pelos Agradecimentos.
+A Seção~\ref{sec:related_work} apresenta a revisão bibliográfica sobre detecção de placas, reconhecimento de caracteres e otimização embarcada. A Seção~\ref{sec:methodology} detalha a arquitetura do pipeline, os conjuntos de dados e os procedimentos experimentais. A Seção~\ref{sec:results} discute os resultados obtidos e o comparativo com \texttt{YOLO26-OCR}. A Seção~\ref{sec:conclusion} apresenta as conclusões do trabalho.
 
 % ====================================================================
 % SEÇÃO II — REVISÃO BIBLIOGRÁFICA
@@ -164,7 +164,7 @@ Para equilibrar acurácia, tamanho e taxa de quadros por segundo (FPS, do inglê
 Na aceleração de inferência, exportam-se pesos para \emph{Open Neural Network Exchange} (ONNX) em CPU \cite{onnxruntime_quant}, NCNN em ARM (\emph{Advanced RISC Machine}, Raspberry Pi 5) \cite{ncnn_tencent} e TensorRT em unidades de processamento gráfico (GPU, do inglês \emph{Graphics Processing Unit}) embarcadas \cite{nvidia_tensorrt_jetson}. Embora a quantização pós-treinamento (PTQ, do inglês \emph{Post-Training Quantization}) em FP16 e INT8 reduza memória e disco, detectores YOLO exigem quantização seletiva preservando nós finais em FP32 após o pós-processamento \emph{end-to-end}, além de calibração adequada (MinMax, Entropia ou Percentil) e atenção à saturação de acumuladores de $16$ bits em CPUs x86 sem instruções VNNI (\emph{Vector Neural Network Instructions}) \cite{onnxruntime_quant}. Em paralelo, soluções integradas recentes como \texttt{YOLO26-OCR} \cite{ultralytics_yolo26,paddleocr_repo} motivam a comparação controlada frente a pipelines modulares quanto a acurácia, latência, portabilidade e falsos positivos ambientais.
 
 % ====================================================================
-% SEÇÃO III — METODOLOGIA (Parte 1: III-A a III-E redigidas em T6-06)
+% SEÇÃO III — METODOLOGIA
 % ====================================================================
 \section{Metodologia}
 \label{sec:methodology}
@@ -172,14 +172,14 @@ Na aceleração de inferência, exportam-se pesos para \emph{Open Neural Network
 \subsection{Visão Geral da Arquitetura do Pipeline Modular}
 O sistema proposto estrutura o reconhecimento automático de placas veiculares como um pipeline hierárquico em cinco estágios sequenciais: detecção conjunta de veículos e placas com validação espacial geométrica, recorte com correção condicional de perspectiva e melhoria proporcional de contraste, classificação híbrida do padrão de placa, detecção especializada de caracteres e pós-processamento sintático restrito por gramática. Como ilustrado na Fig.~\ref{fig:pipeline_diagram}, o contexto geométrico restringe as regiões candidatas antes da leitura óptica, enquanto o contexto estrutural das normas brasileiras filtra e corrige a sequência final na saída.
 
-\begin{figure*}[!t]
+\begin{figure}[!t]
     \centering
-    \includegraphics[width=0.82\textwidth]{pipeline_diagram_pt.png}
+    \includegraphics[width=\columnwidth]{pipeline_diagram_pt.png}
     \caption{Visão geral da arquitetura hierárquica sensível ao contexto para o reconhecimento automático de placas veiculares.}
     \label{fig:pipeline_diagram}
-\end{figure*}
+\end{figure}
 
-Para atender aos padrões brasileiros RENAVAM (\texttt{LLLNNNN}) e Mercosul (\texttt{LLLNLNN}) diferenciados na Seção~\ref{sec:related_work} e ilustrados na Fig.~\ref{fig:padroes_placas}, empregam-se detectores de caracteres dedicados. Todos os módulos neurais utilizam variantes YOLO26, detalhadas nas Subseções~\ref{subsec:datasets} a~\ref{subsec:protocolo}.
+Para atender aos padrões brasileiros RENAVAM (\texttt{LLLNNNN}) e Mercosul (\texttt{LLLNLNN}), apresentados na Seção~\ref{sec:related_work} e ilustrados na Fig.~\ref{fig:padroes_placas}, o pipeline emprega detectores de caracteres dedicados. Os detectores de veículos, placas e caracteres partem de pesos da família YOLO26 pré-treinados no conjunto COCO, enquanto o classificador de padrão utiliza pesos pré-treinados no ImageNet. Os quatro módulos passam por \emph{fine-tuning} nos conjuntos específicos deste trabalho, detalhados nas Subseções~\ref{subsec:datasets} a~\ref{subsec:protocolo}.
 
 \begin{figure}[!t]
     \centering
@@ -324,13 +324,13 @@ Treino / Validação ($80/20$) &
 
 Para evitar \emph{data leakage}, as $172$ imagens de teste (expansão do conjunto preliminar de $120$ amostras) foram segregadas da base de veículos e placas \emph{antes} da partição treino/validação, não participando de treinamento, ajuste de hiperparâmetros ou calibração de quantização. Todas possuem gabarito de linha única em \texttt{Dataset/dataset\_rotulos.json} ($71$ Mercosul unitárias, $1$ imagem dupla Mercosul e $100$ RENAVAM).
 
-Nos quatro estágios supervisionados aplicou-se \emph{transfer learning} a partir de pesos oficiais YOLO26 (\texttt{pretrained=True}) nas cinco escalas (Nano a Extra Large). A detecção em \texttt{plate-detection04} treinou por $500$ épocas (lote $16$, $640 \times 640\text{ px}$, $14.934$ amostras com desfoque $\leq 2\text{ px}$ e exposição $\pm 10\%$ apenas em treino); a classificação em \texttt{renavam-piv-classification}, por até $200$ épocas com \emph{early stopping} (paciência $100$, lote $32$, $320 \times 320\text{ px}$, $3.141$ imagens ampliadas de treino com brilho $\pm 15\%$); e \texttt{MERCOSUL\_NEW} ($750$ imagens de treino) e \texttt{RENAVAM\_Chars} ($1.222$ imagens de treino), por $350$ épocas (lote $16$, $640 \times 640\text{ px}$).
+O \emph{fine-tuning} das cinco escalas arquiteturais (Nano a Extra Large, com \texttt{pretrained=True}) seguiu hiperparâmetros específicos por estágio. A detecção em \texttt{plate-detection04} treinou por $500$ épocas (lote $16$, $640 \times 640\text{ px}$, $14.934$ amostras com desfoque $\leq 2\text{ px}$ e exposição $\pm 10\%$ apenas em treino); a classificação em \texttt{renavam-piv-classification}, por até $200$ épocas com \emph{early stopping} (paciência $100$, lote $32$, $320 \times 320\text{ px}$, $3.141$ imagens ampliadas de treino com brilho $\pm 15\%$); e \texttt{MERCOSUL\_NEW} ($750$ imagens de treino) e \texttt{RENAVAM\_Chars} ($1.222$ imagens de treino), por $350$ épocas (lote $16$, $640 \times 640\text{ px}$).
 
 Adicionalmente, todos os treinos usaram \emph{data augmentation} dinâmico da Ultralytics: mosaico ($1,0$, desativado nas últimas $10$ épocas), perturbações HSV ($h=0,015$, $s=0,7$, $v=0,4$), translação ($0,1$), reescala ($0,5$), apagamento aleatório ($0,4$), \texttt{randaugment} na classificação e espelhamento horizontal ($0,5$). Adotou-se partição fixa \emph{hold-out} ($80\%/20\%$); validação cruzada \emph{k-fold} integra os trabalhos futuros (Subseção~\ref{subsec:recomendacoes}).
 
 \subsection{Otimizações Arquiteturais e Numéricas para Dispositivos Embarcados}
 \label{subsec:otimizacoes}
-Visando à execução em NVIDIA Jetson Orin Nano e Raspberry Pi 5, aplicaram-se quatro camadas adicionais além das otimizações da Subseção~\ref{subsec:ocr_regex}.
+Visando à execução em NVIDIA Jetson Orin Nano e Raspberry Pi 5, aplicaram-se quatro etapas adicionais de otimização além dos recursos da Subseção~\ref{subsec:ocr_regex}.
 
 Em primeiro lugar, parametrizou-se \texttt{imgsz} por estágio ($224\text{ px}$ na classificação; $416$ e $320\text{ px}$ nos OCRs) e conduziu-se a grade fatorial completa de $24$ configurações ($4$ arranjos \texttt{M-N-M-M}, \texttt{S-N-S-S}, \texttt{N-N-S-S}, \texttt{N-N-N-N} $\times$ $2$ modos \texttt{YOLO} vs. \texttt{HSV + fallback} $\times$ $3$ resoluções de OCR) para mapear a Fronteira de Pareto.
 
@@ -353,7 +353,7 @@ Os modelos individuais de treinamento são avaliados por Precisão, \emph{Recall
 Todas as implementações do pipeline modular, testes unitários automatizados, ferramentas de exportação e quantização, scripts de experimentos reprodutíveis e resultados tabulares consolidados encontram-se disponíveis em repositório público no GitHub para verificação e replicação (\url{https://github.com/Petw143/ANPRPipeline}) \cite{anprpipeline_repo}.
 
 % ====================================================================
-% SEÇÃO IV — RESULTADOS E DISCUSSÃO (Parte 1: IV-A e IV-B redigidas em T6-08)
+% SEÇÃO IV — RESULTADOS E DISCUSSÃO
 % ====================================================================
 \section{Resultados e Discussão}
 \label{sec:results}
