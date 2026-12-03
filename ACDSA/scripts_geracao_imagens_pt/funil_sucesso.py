@@ -2,6 +2,9 @@
 Gera o diagrama de funil com os resultados acumulados por etapa do pipeline (em português).
 """
 
+import argparse
+from pathlib import Path
+
 import matplotlib
 
 matplotlib.use("Agg")
@@ -17,6 +20,8 @@ plt.rcParams["font.sans-serif"] = [
 ]
 plt.rcParams["font.family"] = "sans-serif"
 plt.rcParams["figure.dpi"] = 300
+plt.rcParams["pdf.fonttype"] = 42
+plt.rcParams["ps.fonttype"] = 42
 
 
 def fmt_pt(valor, casas=1):
@@ -29,31 +34,31 @@ etapas = [
         "nome": "Imagens de Entrada",
         "contagem": 172,
         "pct_total": 100.0,
-        "detalhe": "Conjunto independente de avaliação ponta a ponta",
+        "detalhe": "Conjunto independente hold-out de avaliação",
     },
     {
         "nome": "Detecção de Veículo e Placa",
-        "contagem": 167,
-        "pct_total": 97.1,
+        "contagem": 170,
+        "pct_total": 98.8,
         "detalhe": "Detecções válidas veículo–placa",
     },
     {
         "nome": "Classificação do Padrão de Placa",
-        "contagem": 161,
-        "pct_total": 93.6,
-        "detalhe": "96,4% acurácia condicional",
+        "contagem": 165,
+        "pct_total": 95.9,
+        "detalhe": "97,1% acurácia condicional",
     },
     {
         "nome": "Validação Sintática por Regex",
-        "contagem": 130,
-        "pct_total": 75.6,
-        "detalhe": "77,8% conformidade\n(incl. 11 placas recuperadas)",
+        "contagem": 124,
+        "pct_total": 72.1,
+        "detalhe": "72,9% conformidade\n(incl. 9 placas recuperadas)",
     },
     {
         "nome": "Sucesso Estrito Ponta a Ponta",
-        "contagem": 115,
-        "pct_total": 66.9,
-        "detalhe": "Critério de acerto exato",
+        "contagem": 110,
+        "pct_total": 64.0,
+        "detalhe": "88,7% entre aceitas (acerto exato)",
     },
 ]
 
@@ -138,10 +143,10 @@ for i, etapa in enumerate(etapas):
         )
 
 itens_perda = [
-    {"etapa": 1, "texto": "-5 Detecções perdidas\n(2,9%)"},
-    {"etapa": 2, "texto": "-6 Erros de classificação\n(3,6%)"},
-    {"etapa": 3, "texto": "-37 Erros sintáticos\nirrecuperáveis"},
-    {"etapa": 4, "texto": "-15 Erros de reconhecimento\nde caracteres"},
+    {"etapa": 1, "texto": "-2 Detecções perdidas\n(1,2%)"},
+    {"etapa": 2, "texto": "-5 Erros de classificação\n(2,9%)"},
+    {"etapa": 3, "texto": "-46 Erros sintáticos\nirrecuperáveis"},
+    {"etapa": 4, "texto": "-14 Erros de reconhecimento\nde caracteres"},
 ]
 
 largura_caixa = 4.25
@@ -184,9 +189,24 @@ ax.set_xlim(-6.0, 8.2)
 ax.set_ylim(-0.2, total_etapas * (altura_nivel + espaco) + 0.2)
 ax.axis("off")
 
+parser = argparse.ArgumentParser(
+    description="Gera a figura de funil de resultados do pipeline ANPR em PNG e PDF."
+)
+parser.add_argument(
+    "--output-dir",
+    type=Path,
+    default=Path("."),
+    help="Diretório de saída para os arquivos gerados (padrão: diretório atual).",
+)
+args = parser.parse_args()
+args.output_dir.mkdir(parents=True, exist_ok=True)
+
+caminho_png = args.output_dir / "funil_resultados_pipeline_pt.png"
+caminho_pdf = args.output_dir / "funil_resultados_pipeline_pt.pdf"
+
 plt.tight_layout()
-plt.savefig("funil_resultados_pipeline_pt.png", format="png", dpi=300, facecolor="#ffffff", edgecolor="none", bbox_inches="tight")
-plt.savefig("funil_resultados_pipeline_pt.pdf", format="pdf", dpi=300, facecolor="#ffffff", edgecolor="none", bbox_inches="tight")
+plt.savefig(caminho_png, format="png", dpi=300, facecolor="#ffffff", edgecolor="none", bbox_inches="tight")
+plt.savefig(caminho_pdf, format="pdf", dpi=300, facecolor="#ffffff", edgecolor="none", bbox_inches="tight")
 plt.close(fig)
 
-print("Gerado: funil_resultados_pipeline_pt.png e funil_resultados_pipeline_pt.pdf")
+print(f"Gerado: {caminho_png} e {caminho_pdf}")
