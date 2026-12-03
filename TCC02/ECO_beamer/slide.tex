@@ -394,6 +394,68 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
     % =========================================================
     % SEÇÃO 4 — IMPLANTAÇÃO E CONCLUSÕES (B9-07: S13–S14)
     % =========================================================
+    \section{Implantação e Conclusões}
+
+    % --- S13: Recomendações por Hardware, Limitações e Trabalhos Futuros (13:00 - 13:50) ---
+    \begin{frame}{Recomendações e trabalhos futuros}
+        \vspace{-0.15cm}
+        \begin{columns}[T,onlytextwidth]
+            \column{0.485\textwidth}
+            \begin{block}{\scriptsize Arquitetura por plataforma}
+                \scriptsize
+                \begin{itemize}\setlength{\itemsep}{3pt}
+                    \item \ctextbf{Raspberry Pi 5} (ARM, sem CUDA): Modular \texttt{N-N-N-N + HSV} (\texttt{640/224/640}) em \ctextbf{NCNN FP16} (\texttt{18,61 MiB}, \texttt{10,03 FPS} ref.\ x86; evita \texttt{PP-OCRv6}).
+                    \item \ctextbf{Jetson Orin Nano} (\texttt{sm\_87}): Modular em \ctextbf{TensorRT FP16/INT8} (velocidade) ou Híbrido \texttt{YOLO26-OCR} \emph{Fine-Tuned} (\texttt{90,12\%}).
+                \end{itemize}
+            \end{block}
+            \vspace{0.10cm}
+            \centering
+            \includegraphics[height=1.25cm,keepaspectratio]{raspberry_pi_5_clean.png}\hspace{0.45cm}%
+            \includegraphics[height=1.25cm,keepaspectratio]{jetson_orin_nano_clean.png}
+
+            \column{0.485\textwidth}
+            \begin{block}{\scriptsize Limitações e trabalhos futuros}
+                \scriptsize
+                \begin{itemize}\setlength{\itemsep}{3pt}
+                    \item \ctextbf{Ensaios físicos nas placas-alvo:} aferir acurácia, latência, temperatura e potência reais (\texttt{tegrastats}, \texttt{vcgencmd}).
+                    \item \ctextbf{Rigor amostral:} validação cruzada \emph{k-fold}, confirmação de $\tau_{\mathrm{HSV}}$ e bases públicas (\ctextbf{UFPR-ALPR}, \ctextbf{RodoSol-ALPR}).
+                    \item \ctextbf{Qualidade de OCR:} re-anotar \texttt{RENAVAM\_Chars} (\texttt{36} classes, sem estiramento), ablação \texttt{fliplr} e placas de 2 linhas.
+                \end{itemize}
+            \end{block}
+        \end{columns}
+    \end{frame}
+
+    % --- S14: Conclusões e Contribuições (13:50 - 14:20) ---
+    \begin{frame}{Conclusões e contribuições do trabalho}
+        \vspace{-0.15cm}
+        \begin{columns}[T,onlytextwidth]
+            \column{0.315\textwidth}
+            \kpicard[maincolor]{99,42\% \,|\, $-$80,2\%}{Detecção sem falsos positivos\\e corte de latência HSV}
+
+            \column{0.315\textwidth}
+            \kpicard[okgreen]{10,03 FPS}{Modular \texttt{18,61 MiB} e\\INT8 seletivo (\texttt{10,90 MiB})}
+
+            \column{0.315\textwidth}
+            \kpicard[maincolor]{90,12\% E2E}{Arquitetura híbrida com\\\texttt{YOLO26-OCR} \emph{Fine-Tuned}}
+        \end{columns}
+        \vspace{0.25cm}
+        \begin{columns}[c,onlytextwidth]
+            \column{0.73\textwidth}
+            \begin{block}{\scriptsize Código Aberto e Reprodutibilidade}
+                \footnotesize
+                \begin{itemize}\setlength{\itemsep}{3pt}
+                    \item Repositório público: \texttt{github.com/Petw143/ANPRPipeline}
+                    \item \ctextbf{92 testes automatizados}, \emph{scripts} de exportação ONNX/NCNN/TensorRT e protocolo de telemetria embarcada prontos para uso.
+                \end{itemize}
+            \end{block}
+
+            \column{0.24\textwidth}
+            \centering
+            \includegraphics[height=2.25cm,keepaspectratio]{qr_github_anpr.pdf}
+            \par\vspace{0.03cm}
+            \tiny\textcolor{mutedgray}{Acesse o repositório}
+        \end{columns}
+    \end{frame}
 
     % =========================================================
     % ENCERRAMENTO (S15)
@@ -403,5 +465,112 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
     % =========================================================
     % APÊNDICE — BACKUP PÓS-Q&A (B9-07: B01–B03)
     % =========================================================
+    \appendix
+
+    % --- B01: Formulação Matemática e Bancada GPU RTX 5090 ---
+    \begin{frame}{Backup 1: Equações e bancada RTX 5090}
+        \vspace{-0.12cm}
+        \begin{columns}[T,onlytextwidth]
+            \column{0.46\textwidth}
+            \begin{block}{\scriptsize Validação Espacial (Eqs.\ 1 e 2)}
+                \scriptsize
+                \vspace{0.05cm}
+                $S_{\mathrm{geom}} = 0{,}55\,S_{\mathrm{overlap}} + 0{,}30\,S_{\mathrm{dist}} + 0{,}15\,I_{\mathrm{inc}}$\\[4pt]
+                $S_{\mathrm{final}} = S_{\mathrm{geom}} + 0{,}01\,C_{\mathrm{car}} + 0{,}01\,C_{\mathrm{plate}}$
+                \vspace{0.10cm}
+                \begin{itemize}\setlength{\itemsep}{2pt}
+                    \item Aceite restrito a $S_{\mathrm{geom}} \ge 0{,}35$ (\ctextbf{0} falsas associações).
+                    \item $S_{\mathrm{final}}$ atua apenas no desempate e ordenação.
+                \end{itemize}
+            \end{block}
+            \vspace{0.08cm}
+            \begin{block}{\scriptsize HSV na GPU RTX 5090}
+                \scriptsize
+                HSV consome \ctextbf{0,39 $\pm$ 0,19 ms} vs.\ \texttt{7,91--40,24 ms} das redes YOLO26 (\ctextbf{$-$95,12\% a $-$99,04\%} na Etapa 2).
+            \end{block}
+
+            \column{0.51\textwidth}
+            \begin{block}{\scriptsize Bancada RTX 5090: \texttt{YOLO26n} vs.\ \texttt{YOLO26m}}
+                \centering\scriptsize
+                \setlength{\tabcolsep}{3.5pt}
+                \renewcommand{\arraystretch}{1.18}
+                \begin{tabular}{@{}lcc@{}}
+                    \toprule
+                    \textbf{Estágio} & \textbf{Nano (N)} & \textbf{Medium (M)} \\
+                    \midrule
+                    \multicolumn{3}{@{}l}{\emph{Validação ($\mathrm{mAP}_{50\text{--}95}$)}} \\
+                    Detecção Veíc./Placa & $0{,}9397$ & $\mathbf{0{,}9522}$ \\
+                    Caracteres Mercosul & $0{,}8615$ & $\mathbf{0{,}8721}$ \\
+                    Caracteres RENAVAM & $0{,}9173$ & $\mathbf{0{,}9460}$ \\
+                    \midrule
+                    \multicolumn{3}{@{}l}{\emph{Latência Individual na RTX 5090 ($\text{ms}$)}} \\
+                    Detecção Veíc./Placa & $\mathbf{21{,}64}$ & $94{,}58$ \\
+                    Caracteres Mercosul & $\mathbf{20{,}10}$ & $55{,}26$ \\
+                    Caracteres RENAVAM & $\mathbf{15{,}53}$ & $52{,}16$ \\
+                    \bottomrule
+                \end{tabular}
+            \end{block}
+        \end{columns}
+    \end{frame}
+
+    % --- B02: Tabela Completa PTQ ONNX e Testes Estatísticos ---
+    \begin{frame}{Backup 2: PTQ completo e testes McNemar}
+        \vspace{-0.15cm}
+        \begin{center}
+        {\tiny
+        \setlength{\tabcolsep}{2.4pt}
+        \renewcommand{\arraystretch}{1.14}
+        \begin{tabular}{@{}lccccccc@{}}
+            \toprule
+            \textbf{Variante ONNX (\texttt{N-N-N-N})} & \textbf{Calibração} & \textbf{Det.} & \textbf{E2E} & \textbf{Merc.} & \textbf{REN.} & \textbf{CER} & \textbf{Lat. / Disco} \\
+            \midrule
+            ONNX FP32 & --- & $98{,}84\%$ & $63{,}95\%$ & $80{,}28\%$ & $53{,}00\%$ & $0{,}1246$ & $150{,}8\text{ ms}$ / $33{,}96\text{ MiB}$ \\
+            ONNX FP16 & --- & $98{,}84\%$ & $65{,}12\%$ & $78{,}87\%$ & $56{,}00\%$ & $0{,}1196$ & $150{,}1\text{ ms}$ / $17{,}19\text{ MiB}$ \\
+            INT8 padrão & \texttt{MinMax} (300) & $98{,}84\%$ & $68{,}60\%$ & $78{,}87\%$ & $62{,}00\%$ & $0{,}0963$ & $254{,}3\text{ ms}$ / $10{,}35\text{ MiB}$ \\
+            \rowcolor{unifeisoft}
+            \textbf{INT8 Seletivo (\emph{per-tensor})} & \textbf{\texttt{MinMax} (300)} & $\mathbf{99{,}42\%}$ & $\mathbf{70{,}35\%}$ & $76{,}06\%$ & $\mathbf{67{,}00\%}$ & $\mathbf{0{,}0797}$ & $173{,}2\text{ ms}$ / $10{,}90\text{ MiB}$ \\
+            INT8 Seletivo (\emph{per-channel}) & \texttt{MinMax} (50) & $99{,}42\%$ & $65{,}70\%$ & $74{,}65\%$ & $60{,}00\%$ & $0{,}1071$ & $162{,}4\text{ ms}$ / $11{,}08\text{ MiB}$ \\
+            INT8 Seletivo (\emph{per-channel}) & Entropia KL (50) & $99{,}42\%$ & $68{,}02\%$ & $73{,}24\%$ & $65{,}00\%$ & $0{,}0972$ & $170{,}2\text{ ms}$ / $11{,}08\text{ MiB}$ \\
+            INT8 Seletivo (\emph{per-channel}) & Percentil (50) & $99{,}42\%$ & $66{,}86\%$ & $76{,}06\%$ & $61{,}00\%$ & $0{,}1055$ & $180{,}9\text{ ms}$ / $11{,}08\text{ MiB}$ \\
+            \bottomrule
+        \end{tabular}
+        }
+        \end{center}
+        \vspace{0.06cm}
+        \begin{block}{\scriptsize Testes Exatos de McNemar e Intervalos de Wilson (95\%)}
+            \scriptsize
+            \begin{itemize}\setlength{\itemsep}{2pt}
+                \item \texttt{N-N-N-N + HSV} ($63{,}95\%$, IC $[56{,}55; 70{,}75]$) vs.\ \texttt{M-N-M-M} ($58{,}72\%$, IC $[51{,}25; 65{,}81]$): \ctextbf{$p = 0{,}200$} (equivalência).
+                \item INT8 Seletivo vs.\ FP32: \ctextbf{$p = 0{,}117$} global ($p = 0{,}453$ Mercosul; $p = 0{,}024$ em \texttt{RENAVAM\_Chars} por ruído pré-NMS).
+                \item \texttt{YOLO26-OCR} \emph{Fine-Tuned} (\emph{Crop}, $90{,}12\%$) vs.\ \emph{Full}: \ctextbf{$p = 6{,}6\times 10^{-5}$}; vs.\ Modular: \ctextbf{$p = 3{,}0\times 10^{-9}$}.
+            \end{itemize}
+        \end{block}
+    \end{frame}
+
+    % --- B03: Treinamento, Data Augmentation e Hipótese de Domain Shift ---
+    \begin{frame}{Backup 3: Treino, \emph{augmentation} e \emph{domain shift}}
+        \vspace{-0.15cm}
+        \begin{columns}[T,onlytextwidth]
+            \column{0.485\textwidth}
+            \begin{block}{\scriptsize Hiperparâmetros de \emph{Fine-Tuning}}
+                \scriptsize
+                \begin{itemize}\setlength{\itemsep}{3pt}
+                    \item \ctextbf{Otimizador e base:} \texttt{MuSGD} (\texttt{pretrained=True}) na GPU RTX 5090; partição fixa \emph{hold-out} \texttt{80/20} com \texttt{172} imagens isoladas antes da divisão.
+                    \item \ctextbf{Estágios:} \texttt{plate-detection04} (\texttt{500} épocas, \texttt{16.181} amostras); \texttt{renavam-piv} (\texttt{200} épocas, \texttt{320 px}); OCRs (\texttt{350} épocas, \texttt{640 px}).
+                    \item \ctextbf{\texttt{YOLO26-OCR}:} detector OBB (\texttt{100} épocas, \texttt{seed=42}) + \texttt{PP-OCRv6} congelado; \emph{augmentation}: mosaico \texttt{1,0}, HSV, \texttt{fliplr=0,5}.
+                \end{itemize}
+            \end{block}
+
+            \column{0.485\textwidth}
+            \begin{block}{\scriptsize Hipótese de \emph{Domain Shift} (N vs.\ M)}
+                \scriptsize
+                \begin{itemize}\setlength{\itemsep}{3pt}
+                    \item Em \texttt{RENAVAM\_Chars}, \texttt{YOLO26n} tem menor $\mathrm{mAP}_{50\text{--}95}$ de validação (\texttt{0,9173} vs.\ \texttt{0,9460} do \texttt{Medium}), mas supera no \emph{hold-out} (\ctextbf{54,0\%} vs.\ \texttt{40,0\%}).
+                    \item Consistente com \emph{domain shift} entre recortes esticados no Roboflow e recortes reais de teste.
+                    \item No global, McNemar confirma equivalência ($p=0{,}200$) com \texttt{5,21$\times$} menos latência em CPU.
+                \end{itemize}
+            \end{block}
+        \end{columns}
+    \end{frame}
 
 \end{document}
