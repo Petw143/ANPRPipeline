@@ -423,7 +423,7 @@ def gerar_figura_comparativo_yolo26_ocr(
     h = 0.25
     ax1.barh(y_pos - h, acc_global, height=h, color="#0F4C81", label="Global (172)")
     ax1.barh(y_pos, acc_merc, height=h, color="#2A9D8F", label="Mercosul (71)")
-    ax1.barh(y_pos + h, acc_ant, height=h, color="#E76F51", label="Antigo (100)")
+    ax1.barh(y_pos + h, acc_ant, height=h, color="#E76F51", label="RENAVAM (100)")
 
     for idx, val in enumerate(acc_global):
         ax1.text(
