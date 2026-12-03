@@ -94,6 +94,7 @@ MELHORIAS.md
 TODO.md
 GUIA_ESTUDOS_EMBARCADOS.md
 docs/revisao_banca_critica.md
+docs/Artigos/
 
 # Datasets baixados para calibração PTQ (Roboflow)
 Dataset/Quantizacao/
