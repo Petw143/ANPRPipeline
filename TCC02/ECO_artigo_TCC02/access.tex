@@ -203,12 +203,33 @@ S_{\mathrm{final}} = S_{\mathrm{geom}} + 0,01\, C_{\mathrm{car}} + 0,01\, C_{\ma
 \end{equation}
 Apenas pares com $S_{\mathrm{final}} \geq \tau$ (com limiar $\tau = 0,35$) são aceitos para os estágios subsequentes, descartando associações espacialmente inconsistentes antes do processamento da imagem recortada. Fig.~\ref{fig:validacao_espacial} exemplifica o cálculo dos componentes geométricos e a seleção de um par válido em cena real.
 
-\begin{figure*}[!t]
+\begin{figure}[!t]
     \centering
-    \includegraphics[width=0.92\textwidth]{validacao_espacial_pt.pdf}
-    \caption{Exemplo de validação espacial geométrica entre veículo e placa em imagem real, exibindo a caixa expandida, os vetores de distância entre centroides e o detalhamento do escore final ($S_{\mathrm{final}} = 0,969 \geq 0,35$).}
+    \includegraphics[width=0.88\columnwidth]{validacao_espacial_pt.pdf}
+
+    \vspace{0.5em}
+
+    \resizebox{0.88\columnwidth}{!}{%
+    \begin{tabular}{lc}
+    \toprule
+    \textbf{Componente} & \textbf{Valor} \\
+    \midrule
+    Escore de sobreposição da placa ($S_{\mathrm{overlap}}$) & $1,000$ \\
+    Escore de distância central ($S_{\mathrm{dist}}$) & $0,833$ \\
+    Centroide no interior do veículo ($I_{\mathrm{inc}}$) & Verdadeiro ($1,0$) \\
+    \midrule
+    Escore geométrico ponderado ($S_{\mathrm{geom}}$) & $0,950$ \\
+    Bônus de confiança & $0,018$ \\
+    \midrule
+    \textbf{Escore final} ($S_{\mathrm{final}}$) & $\mathbf{0,968}$ \\
+    Limiar de aceitação ($\tau$) & $0,350$ \\
+    \bottomrule
+    \end{tabular}%
+    }
+
+    \caption{Exemplo do procedimento de validação espacial geométrica entre veículo e placa em imagem real, exibindo o recorte extraído e os componentes do escore final ($S_{\mathrm{final}} = 0,968 \geq 0,35$).}
     \label{fig:validacao_espacial}
-\end{figure*}
+\end{figure}
 
 \subsection{Recorte Seguro, Correção Condicional de Perspectiva e Ampliação Proporcional Controlada}
 \label{subsec:perspectiva}

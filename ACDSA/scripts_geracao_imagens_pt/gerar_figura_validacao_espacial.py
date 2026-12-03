@@ -30,6 +30,8 @@ plt.rcParams["font.serif"] = [
     "DejaVu Serif",
 ]
 plt.rcParams["font.size"] = 9
+plt.rcParams["pdf.fonttype"] = 42
+plt.rcParams["ps.fonttype"] = 42
 
 COR_VEICULO = "#1F77B4"
 COR_EXPANDIDA = "#9467BD"
@@ -121,18 +123,19 @@ def calcular_componentes_compatibilidade(carro_bbox, placa_bbox, tolerancia_perc
     }
 
 
-def desenhar_bbox(ax, bbox, cor, label, linestyle="-", lw=1.8):
+def desenhar_bbox(ax, bbox, cor, label, linestyle="-", lw=1.8, dy=-6):
     x1, y1, x2, y2 = [float(v) for v in bbox]
     rect = patches.Rectangle(
         (x1, y1), x2 - x1, y2 - y1,
-        linewidth=lw, edgecolor=cor, facecolor="none", linestyle=linestyle, zorder=5
+        linewidth=lw, edgecolor=cor, facecolor="none", linestyle=linestyle,
+        clip_on=False, zorder=5,
     )
     ax.add_patch(rect)
     ax.text(
-        x1, max(0, y1 - 6), label,
-        color=cor, fontsize=7.5, weight="bold",
-        bbox=dict(facecolor="white", edgecolor=cor, linewidth=0.8, alpha=0.9, boxstyle="round,pad=0.2"),
-        zorder=7,
+        x1, y1 + dy, label,
+        color=cor, fontsize=8.4, weight="bold",
+        bbox=dict(facecolor="white", edgecolor=cor, linewidth=0.8, alpha=0.95, boxstyle="round,pad=0.22"),
+        clip_on=False, zorder=9,
     )
 
 
@@ -187,13 +190,13 @@ def _escolher_melhor_par(results):
 
 def gerar_figura_validacao_espacial(
     imagem_path,
-    modelo_deteccao_path="Models/V26/V26Nano/Nano_Dataset_Matheus_Car_Plate.pt",
+    modelo_deteccao_path="Models/V26/V26Medium/detection.pt",
     output_prefix="validacao_espacial_pt",
     tolerancia_percentual=0.05,
     limiar_score=0.35,
     titulo=None,
 ):
-    """Executa detecção na imagem e gera a figura de validação espacial em PNG e PDF."""
+    """Executa detecção na imagem e gera a figura de validação espacial no padrão visual ACDSA em PNG e PDF."""
     imagem = cv2.imread(imagem_path)
     if imagem is None:
         raise ValueError(f"Erro ao carregar imagem: {imagem_path}")
@@ -219,112 +222,88 @@ def gerar_figura_validacao_espacial(
         placa_bbox,
         tolerancia_percentual=tolerancia_percentual,
     )
+    bonus_conf = 0.01 * melhor["conf_carro"] + 0.01 * melhor["conf_placa"]
 
     placa_crop = crop_placa(imagem, placa_bbox)
-    decisao = "VÁLIDA" if score_total >= limiar_score else "FORA DE CONTEXTO"
+    decisao = "VÁLIDA" if score_total >= limiar_score else "INVÁLIDA"
 
-    fig, axes = plt.subplots(
-        1, 2, figsize=(7.16, 4.2), dpi=300, facecolor=COR_FUNDO,
-        gridspec_kw={"width_ratios": [1.45, 1.0], "wspace": 0.06},
+    fig, ax_img = plt.subplots(
+        1, 1, figsize=(4.5, 4.3), dpi=300, facecolor=COR_FUNDO,
     )
 
-    ax_img, ax_meta = axes
-
     img_rgb = cv2.cvtColor(imagem, cv2.COLOR_BGR2RGB)
-    ax_img.imshow(img_rgb)
+    altura_img, largura_img = img_rgb.shape[:2]
+    ax_img.imshow(img_rgb, zorder=1)
+    margem_x = max(14.0, (largura_img * 0.03))
+    margem_y = max(14.0, (altura_img * 0.03))
+    ax_img.set_xlim(-margem_x, largura_img + margem_x * 0.35)
+    ax_img.set_ylim(altura_img + margem_y, -margem_y)
     ax_img.axis("off")
-    desenhar_rotulo_painel(ax_img, titulo or "(a) Detecção e Relação Espacial")
 
-    desenhar_bbox(ax_img, carro_bbox, COR_VEICULO, "bbox do veículo", lw=1.8)
-    desenhar_bbox(ax_img, placa_bbox, COR_PLACA, "bbox da placa", lw=1.8)
-    desenhar_bbox(ax_img, carro_expandido, COR_EXPANDIDA, "bbox expandida do veículo", linestyle="--", lw=1.5)
+    if titulo:
+        desenhar_rotulo_painel(ax_img, titulo)
+
+    desenhar_bbox(ax_img, carro_bbox, COR_VEICULO, "bbox do veículo", lw=2.0, dy=-5)
+    desenhar_bbox(ax_img, placa_bbox, COR_PLACA, "bbox da placa", lw=2.0, dy=-7)
+    desenhar_bbox(ax_img, carro_expandido, COR_EXPANDIDA, "bbox expandida do veículo", linestyle="--", lw=1.8, dy=-5)
 
     ax_img.scatter(
         [centro_carro[0], centro_placa[0]], [centro_carro[1], centro_placa[1]],
-        c=[COR_VEICULO, COR_PLACA], s=35, edgecolors="white", linewidths=0.8, zorder=8,
+        c=[COR_VEICULO, COR_PLACA], s=48, edgecolors="white", linewidths=1.0, zorder=8,
     )
     ax_img.annotate(
         "", xy=centro_placa, xytext=centro_carro,
-        arrowprops=dict(arrowstyle="-|>", color=COR_SETA, lw=2.2, mutation_scale=11, shrinkA=4, shrinkB=5),
+        arrowprops=dict(arrowstyle="-|>", color=COR_SETA, lw=2.4, mutation_scale=13, shrinkA=4, shrinkB=5),
         zorder=7,
     )
 
     ax_img.text(
-        0.02, 0.02,
+        -0.01, 0.01,
         f"escore_total = {fmt_pt(score_total, 3)}   limiar = {fmt_pt(limiar_score, 2)}\ndecisão = {decisao}",
-        transform=ax_img.transAxes, fontsize=8.6, va="bottom", ha="left", color=COR_TEXTO,
-        bbox=dict(facecolor="white", edgecolor=COR_CINZA, linewidth=0.5, alpha=0.97, boxstyle="round,pad=0.24"),
+        transform=ax_img.transAxes, fontsize=8.8, va="bottom", ha="left", color=COR_TEXTO,
+        bbox=dict(facecolor="white", edgecolor=COR_CINZA, linewidth=0.7, alpha=0.97, boxstyle="round,pad=0.25"),
         zorder=10,
     )
 
-    ax_meta.axis("off")
-    desenhar_rotulo_painel(ax_meta, "(b) Métricas de Validação")
-
-    ax_meta.text(0.0, 0.98, "Escore de validação espacial", fontsize=9.5, weight="bold", ha="left", va="top", color=COR_TEXTO)
-    ax_meta.text(0.0, 0.91, "Par veículo/placa selecionado", fontsize=8.2, ha="left", va="top", color=COR_CINZA)
-
-    bonus_conf = 0.01 * melhor["conf_carro"] + 0.01 * melhor["conf_placa"]
-    linhas_tabela = [
-        ["Escore de sobreposição", fmt_pt(componentes["score_sobreposicao"], 3)],
-        ["Escore de distância central", fmt_pt(componentes["score_distancia"], 3)],
-        ["Centroide no veículo", "Sim" if componentes["centro_dentro"] else "Não"],
-        ["Escore geométrico ponderado", fmt_pt(componentes["score_geom"], 3)],
-        ["Bônus de confiança", fmt_pt(bonus_conf, 3)],
-        ["Escore final", fmt_pt(score_total, 3)],
-        ["Limiar de aceitação", fmt_pt(limiar_score, 2)],
-    ]
-
-    tabela = ax_meta.table(
-        cellText=linhas_tabela,
-        colLabels=["Componente", "Valor"],
-        colWidths=[0.74, 0.26],
-        colLoc="left",
-        cellLoc="left",
-        bbox=[0.0, 0.45, 1.0, 0.40],
-    )
-    tabela.auto_set_font_size(False)
-    tabela.set_fontsize(8.0)
-
-    for (row, col), cell in tabela.get_celld().items():
-        cell.set_linewidth(0)
-        cell.set_text_props(color=COR_TEXTO)
-        if row == 0:
-            cell.set_text_props(weight="bold")
-
-    ax_meta.axhline(y=0.85, xmin=0.0, xmax=1.0, color="black", linewidth=1.2)
-    ax_meta.axhline(y=0.80, xmin=0.0, xmax=1.0, color="black", linewidth=0.8)
-    ax_meta.axhline(y=0.45, xmin=0.0, xmax=1.0, color="black", linewidth=1.2)
-
-    ax_meta.text(
-        0.5, 0.39,
-        "Rejeita detecções geometricamente\ninconsistentes antes do OCR.",
-        fontsize=7.6, ha="center", va="top", color=COR_TEXTO, style="italic",
-        linespacing=1.15, transform=ax_meta.transAxes,
-    )
-
     if placa_crop is not None and placa_crop.size > 0:
-        inset = ax_meta.inset_axes([0.15, 0.02, 0.70, 0.25])
+        inset = ax_img.inset_axes([0.625, 0.725, 0.34, 0.24])
         inset.imshow(cv2.cvtColor(placa_crop, cv2.COLOR_BGR2RGB))
         inset.set_xticks([])
         inset.set_yticks([])
         for spine in inset.spines.values():
             spine.set_edgecolor(COR_CINZA)
-            spine.set_linewidth(0.8)
-        inset.set_title("Região Extraída da Placa", fontsize=8.2, pad=4, color=COR_TEXTO, ha="center")
+            spine.set_linewidth(1.5)
+        inset.set_title(
+            "Região Extraída",
+            fontsize=9.0,
+            weight="bold",
+            pad=5,
+            color=COR_TEXTO,
+            ha="center",
+            bbox=dict(facecolor="white", edgecolor=COR_TEXTO, linewidth=0.8, boxstyle="round,pad=0.22"),
+        )
 
-    plt.subplots_adjust(left=0.02, right=0.98, top=0.92, bottom=0.05)
+    plt.subplots_adjust(left=0.03, right=0.98, top=0.96, bottom=0.03)
 
     png_path = f"{output_prefix}.png"
     pdf_path = f"{output_prefix}.pdf"
-    fig.savefig(png_path, dpi=300, bbox_inches="tight", facecolor=COR_FUNDO)
-    fig.savefig(pdf_path, dpi=300, bbox_inches="tight", facecolor=COR_FUNDO)
+    fig.savefig(png_path, dpi=300, bbox_inches="tight", pad_inches=0.04, facecolor=COR_FUNDO)
+    fig.savefig(pdf_path, dpi=300, bbox_inches="tight", pad_inches=0.04, facecolor=COR_FUNDO)
     plt.close(fig)
+
+    print(
+        f"Métricas 1.jpg | S_overlap={componentes['score_sobreposicao']:.3f} | "
+        f"S_dist={componentes['score_distancia']:.3f} | I_inc={componentes['score_centro']:.1f} | "
+        f"S_geom={componentes['score_geom']:.3f} | bonus={bonus_conf:.3f} | S_final={score_total:.3f}"
+    )
 
     return {
         "png": png_path,
         "pdf": pdf_path,
         "score_geom": score_geom,
         "score_total": score_total,
+        "bonus_conf": bonus_conf,
+        "componentes": componentes,
         "decision": decisao,
         "car_bbox": carro_bbox,
         "plate_bbox": placa_bbox,
@@ -339,7 +318,7 @@ def main():
     parser.add_argument("--image", default="Dataset/Test/1.jpg", help="Caminho da imagem de entrada")
     parser.add_argument(
         "--model",
-        default="Models/V26/V26Nano/Nano_Dataset_Matheus_Car_Plate.pt",
+        default="Models/V26/V26Medium/detection.pt",
         help="Caminho do modelo de detecção",
     )
     parser.add_argument("--output-prefix", default="validacao_espacial_pt", help="Prefixo dos arquivos de saída")
