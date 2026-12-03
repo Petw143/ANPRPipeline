@@ -1,0 +1,91 @@
+\documentclass{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage[en]{zafu}
+
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{colortbl}
+\usepackage{appendixnumberbeamer}
+
+\graphicspath{{gallery/}{src/}}
+
+% --- Localização pt-BR preservando zafu.sty intacto ---
+\renewcommand{\tocStr}{Roteiro}
+\renewcommand{\qaStr}{\textsl{Obrigado pela atenção! \\[6pt] Perguntas e contribuições da banca são bem-vindas!}}
+
+% --- Paleta auxiliar harmonizada com azul UNIFEI (RGB 0,58,112) ---
+\definecolor{hrefcol}{RGB}{0, 58, 112}
+\definecolor{unifeisoft}{RGB}{235, 242, 249}
+\definecolor{okgreen}{RGB}{21, 128, 61}
+\definecolor{oksoft}{RGB}{236, 253, 245}
+\definecolor{warnamber}{RGB}{180, 83, 9}
+\definecolor{warnsoft}{RGB}{255, 247, 237}
+\definecolor{mutedgray}{RGB}{100, 116, 139}
+
+% --- Legibilidade para projetor e numeração discreta para a banca ---
+\setbeamerfont{block title}{series=\bfseries, size=\small}
+\setbeamerfont{block body}{size=\footnotesize}
+\setbeamercolor{block title}{fg=white, bg=maincolor}
+\setbeamercolor{block body}{fg=darkgray, bg=unifeisoft}
+
+\setbeamertemplate{footline}{%
+    \begin{beamercolorbox}[wd=\textwidth, ht=4.5mm, dp=2.5mm, leftskip=0.8cm, rightskip=0.6cm]{footline}%
+        \usebeamerfont{footline}\textcolor{mutedgray}{UNIFEI --- TCC02 \;\textbar\; \emph{ANPRPipeline}}%
+        \hfill%
+        \textcolor{maincolor}{\textbf{\insertframenumber}\,/\,\inserttotalframenumber}%
+    \end{beamercolorbox}%
+}
+
+% --- Helpers visuais reutilizáveis ---
+\newcommand{\kpicard}[3][maincolor]{%
+    \begin{beamercolorbox}[rounded=true, shadow=false, sep=5pt, center]{block body}%
+        {\large\bfseries\textcolor{#1}{#2}}\\[2pt]%
+        {\scriptsize\textcolor{darkgray}{#3}}%
+    \end{beamercolorbox}%
+}
+
+% --- Metadados oficiais do TCC02 ---
+\title{Um \emph{Pipeline} Hierárquico Sensível ao Contexto para Reconhecimento Automático de Placas Veiculares}
+\subtitle{Validação Espacial, Classificação Híbrida HSV--YOLO26 e Otimização Embarcada}
+\author{Pedro H. S. Barbosa \quad\textbar\quad Talles A. Morais\\[5pt]
+\footnotesize Orientador: Prof. Dr. João Paulo Reus Rodrigues Leite\\
+\footnotesize Coorientador: Prof. Dr. Eduardo Henrique Teixeira}
+\date{\small UNIFEI --- Engenharia de Computação\\
+Defesa de TCC02 \;\textbar\; 09/12/2026}
+
+\begin{document}
+
+    % =========================================================
+    % CAPA (S01)
+    % =========================================================
+    \maketitle
+
+    % =========================================================
+    % SEÇÃO 1 — PROBLEMA E MOTIVAÇÃO (B9-03: S02–S03)
+    % =========================================================
+
+    % =========================================================
+    % SEÇÃO 2 — ARQUITETURA E DECISÕES (B9-04: S04–S07)
+    % =========================================================
+
+    % =========================================================
+    % SEÇÃO 3 — RESULTADOS E DISCUSSÃO (B9-05/B9-06: S08–S12)
+    % =========================================================
+
+    % =========================================================
+    % SEÇÃO 4 — IMPLANTAÇÃO E CONCLUSÕES (B9-07: S13–S14)
+    % =========================================================
+
+    % =========================================================
+    % ENCERRAMENTO (S15)
+    % =========================================================
+    \QApage
+
+    % =========================================================
+    % APÊNDICE — BACKUP PÓS-Q&A (B9-07: B01–B03)
+    % =========================================================
+
+\end{document}

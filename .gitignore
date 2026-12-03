@@ -106,9 +106,13 @@ Dataset/Quantização/
 *.blg
 *.fls
 *.fdb_latexmk
+*.nav
 *.out
+*.snm
 *.synctex.gz
 *.toc
+*.vrb
+TCC02/ECO_beamer/ROTEIRO_APRESENTACAO.md
 
 # Configurações locais de agente
 AGENTS.md
