@@ -60,7 +60,11 @@ from main import (
     carregar_rotulos,
     comparar_placa_com_rotulo,
 )
-from scripts.exportar_modelos import quantizar_onnx_int8_seletivo
+from scripts.exportar_modelos import (
+    TAMANHOS_MAPA,
+    quantizar_onnx_int8_seletivo,
+    resolver_tamanhos_por_familia,
+)
 
 EXPERIMENTO_ID = "cx_01_calibracao_int8"
 OBJETIVO = (
@@ -96,8 +100,20 @@ ESPECIFICACAO_VARIANTES: dict[str, dict[str, Any]] = {
         "per_channel": False,
         "metodo_calibracao": "nenhum",
     },
+    "fp16": {
+        "descricao": "ONNX FP16",
+        "tipo": "fp16",
+        "per_channel": False,
+        "metodo_calibracao": "nenhum",
+    },
+    "int8_padrao": {
+        "descricao": "ONNX INT8 padrão (sem proteção /model.23/)",
+        "tipo": "int8_padrao",
+        "per_channel": False,
+        "metodo_calibracao": "minmax",
+    },
     "int8_minmax_pertensor": {
-        "descricao": "ONNX INT8 Seletivo [C3-02b] (MinMax, per_channel=False, 300 imgs)",
+        "descricao": "ONNX INT8 Seletivo (MinMax, per_channel=False, 300 imgs)",
         "tipo": "int8_existente",
         "per_channel": False,
         "metodo_calibracao": "minmax",
@@ -199,49 +215,105 @@ def amostrar_imagens_deterministico(
     return sorted(rng.sample(arquivos, quantidade), key=lambda p: p.name)
 
 
+def _pastas_por_preset(preset: str = "M-N-M-M") -> dict[str, str]:
+    """Retorna o subdiretório (`V26Nano`, `V26Medium`, etc.) de cada família para o preset."""
+    tamanhos = resolver_tamanhos_por_familia(preset=preset)
+    return {familia: TAMANHOS_MAPA[letra] for familia, letra in tamanhos.items()}
+
+
+def resolver_diretorios_padrao(
+    preset: str = "M-N-M-M",
+    fp32_root: str | Path | None = None,
+    fp16_root: str | Path | None = None,
+    int8_padrao_root: str | Path | None = None,
+    seletivo_root: str | Path | None = None,
+    cx01_root: str | Path | None = None,
+    saida_dir: str | Path | None = None,
+) -> dict[str, Path]:
+    """Resolve diretórios padrão por preset mantendo retrocompatibilidade com M-N-M-M."""
+    preset_norm = str(preset).strip().upper()
+    if preset_norm == "N-N-N-N":
+        padroes = {
+            "fp32_root": Path("Models/Exportados/nnnn/onnx_fp32"),
+            "fp16_root": Path("Models/Exportados/nnnn/onnx_fp16"),
+            "int8_padrao_root": Path("Models/Exportados/nnnn/onnx_int8_padrao"),
+            "seletivo_root": Path("Models/Exportados/nnnn/onnx_int8_seletivo"),
+            "cx01_root": Path("Models/Exportados/nnnn/cx_01_calibracao"),
+            "saida_dir": Path("Benchmark/resultados_experimentos/cx_01_calibracao_int8_nnnn"),
+        }
+    else:
+        padroes = {
+            "fp32_root": Path("Models/Exportados/onnx_fp32"),
+            "fp16_root": Path("Models/Exportados/onnx_fp16"),
+            "int8_padrao_root": Path("Models/Exportados/onnx_int8"),
+            "seletivo_root": Path("Models/Exportados/onnx_int8_seletivo"),
+            "cx01_root": Path("Models/Exportados/cx_01"),
+            "saida_dir": Path("Benchmark/resultados_experimentos/cx_01_calibracao_int8"),
+        }
+
+    overrides = {
+        "fp32_root": fp32_root,
+        "fp16_root": fp16_root,
+        "int8_padrao_root": int8_padrao_root,
+        "seletivo_root": seletivo_root,
+        "cx01_root": cx01_root,
+        "saida_dir": saida_dir,
+    }
+    return {
+        chave: Path(overrides[chave]) if overrides[chave] is not None else padrao
+        for chave, padrao in padroes.items()
+    }
+
+
 def resolver_caminhos_variante(
     variante: str,
-    fp32_root: str | Path = "Models/Exportados/onnx_fp32",
-    seletivo_root: str | Path = "Models/Exportados/onnx_int8_seletivo",
-    cx01_root: str | Path = "Models/Exportados/cx_01",
+    fp32_root: str | Path | None = None,
+    seletivo_root: str | Path | None = None,
+    cx01_root: str | Path | None = None,
+    fp16_root: str | Path | None = None,
+    int8_padrao_root: str | Path | None = None,
+    preset: str = "M-N-M-M",
 ) -> dict[str, Path]:
     """Resolve os 4 caminhos ONNX (`detection`, `classification`, `mercosur`, `renavam`)."""
     if variante not in ESPECIFICACAO_VARIANTES:
         raise ValueError(f"Variante inválida '{variante}'.")
 
-    fp32 = Path(fp32_root)
-    seletivo = Path(seletivo_root)
+    dirs = resolver_diretorios_padrao(
+        preset=preset,
+        fp32_root=fp32_root,
+        fp16_root=fp16_root,
+        int8_padrao_root=int8_padrao_root,
+        seletivo_root=seletivo_root,
+        cx01_root=cx01_root,
+    )
+    pastas = _pastas_por_preset(preset)
     spec = ESPECIFICACAO_VARIANTES[variante]
 
-    if spec["tipo"] == "fp32":
-        return {
-            "detection": fp32 / "V26Medium" / "detection.onnx",
-            "classification": fp32 / "V26Nano" / "classification.onnx",
-            "mercosur": fp32 / "V26Medium" / "mercosur.onnx",
-            "renavam": fp32 / "V26Medium" / "renavam.onnx",
-        }
-    if spec["tipo"] == "int8_existente":
-        return {
-            "detection": seletivo / "V26Medium" / "detection.onnx",
-            "classification": seletivo / "V26Nano" / "classification.onnx",
-            "mercosur": seletivo / "V26Medium" / "mercosur.onnx",
-            "renavam": seletivo / "V26Medium" / "renavam.onnx",
-        }
+    mapa_raiz = {
+        "fp32": dirs["fp32_root"],
+        "fp16": dirs["fp16_root"],
+        "int8_padrao": dirs["int8_padrao_root"],
+        "int8_existente": dirs["seletivo_root"],
+    }
+    if spec["tipo"] in mapa_raiz:
+        raiz = mapa_raiz[spec["tipo"]]
+    else:
+        raiz = dirs["cx01_root"] / spec["subdir"]
 
-    base_cx = Path(cx01_root) / spec["subdir"]
     return {
-        "detection": base_cx / "V26Medium" / "detection.onnx",
-        "classification": base_cx / "V26Nano" / "classification.onnx",
-        "mercosur": base_cx / "V26Medium" / "mercosur.onnx",
-        "renavam": base_cx / "V26Medium" / "renavam.onnx",
+        familia: raiz / pastas[familia] / f"{familia}.onnx"
+        for familia in ("detection", "classification", "mercosur", "renavam")
     }
 
 
 def preparar_modelos_variante(
     variante: str,
-    fp32_root: str | Path = "Models/Exportados/onnx_fp32",
-    seletivo_root: str | Path = "Models/Exportados/onnx_int8_seletivo",
-    cx01_root: str | Path = "Models/Exportados/cx_01",
+    fp32_root: str | Path | None = None,
+    seletivo_root: str | Path | None = None,
+    cx01_root: str | Path | None = None,
+    fp16_root: str | Path | None = None,
+    int8_padrao_root: str | Path | None = None,
+    preset: str = "M-N-M-M",
     calibracao_dir: str | Path = "Dataset/Quantizacao/calibracao",
     max_imagens_calibracao: int = 50,
     regerar: bool = False,
@@ -252,20 +324,31 @@ def preparar_modelos_variante(
     o efeito de ``per_channel`` e calibração nas redes de OCR) e quantiza
     ``mercosur.onnx`` e ``renavam.onnx`` a partir do ONNX FP32 com ``stride=1``.
     """
-    caminhos = resolver_caminhos_variante(
-        variante,
+    dirs = resolver_diretorios_padrao(
+        preset=preset,
         fp32_root=fp32_root,
+        fp16_root=fp16_root,
+        int8_padrao_root=int8_padrao_root,
         seletivo_root=seletivo_root,
         cx01_root=cx01_root,
     )
+    caminhos = resolver_caminhos_variante(
+        variante,
+        fp32_root=dirs["fp32_root"],
+        seletivo_root=dirs["seletivo_root"],
+        cx01_root=dirs["cx01_root"],
+        fp16_root=dirs["fp16_root"],
+        int8_padrao_root=dirs["int8_padrao_root"],
+        preset=preset,
+    )
     spec = ESPECIFICACAO_VARIANTES[variante]
 
-    if spec["tipo"] == "fp32":
+    if spec["tipo"] in {"fp32", "fp16"}:
         return {"caminhos": caminhos, "imagens_calibracao": 0, "tempo_calibracao_s": 0.0}
-    if spec["tipo"] == "int8_existente":
+    if spec["tipo"] in {"int8_existente", "int8_padrao"}:
         return {"caminhos": caminhos, "imagens_calibracao": 300, "tempo_calibracao_s": 0.0}
 
-    meta_local = Path(cx01_root) / spec["subdir"] / "calibracao_info.json"
+    meta_local = dirs["cx01_root"] / spec["subdir"] / "calibracao_info.json"
     todos_existem = all(p.is_file() for p in caminhos.values())
     if todos_existem and meta_local.is_file() and not regerar:
         info_salva = json.loads(meta_local.read_text(encoding="utf-8"))
@@ -275,8 +358,24 @@ def preparar_modelos_variante(
             "tempo_calibracao_s": float(info_salva.get("tempo_calibracao_s", 0.0)),
         }
 
-    seletivo_base = resolver_caminhos_variante("int8_minmax_pertensor", fp32_root, seletivo_root, cx01_root)
-    fp32_base = resolver_caminhos_variante("fp32_referencia", fp32_root, seletivo_root, cx01_root)
+    seletivo_base = resolver_caminhos_variante(
+        "int8_minmax_pertensor",
+        fp32_root=dirs["fp32_root"],
+        seletivo_root=dirs["seletivo_root"],
+        cx01_root=dirs["cx01_root"],
+        fp16_root=dirs["fp16_root"],
+        int8_padrao_root=dirs["int8_padrao_root"],
+        preset=preset,
+    )
+    fp32_base = resolver_caminhos_variante(
+        "fp32_referencia",
+        fp32_root=dirs["fp32_root"],
+        seletivo_root=dirs["seletivo_root"],
+        cx01_root=dirs["cx01_root"],
+        fp16_root=dirs["fp16_root"],
+        int8_padrao_root=dirs["int8_padrao_root"],
+        preset=preset,
+    )
 
     for fam in ("detection", "classification"):
         caminhos[fam].parent.mkdir(parents=True, exist_ok=True)
@@ -300,6 +399,7 @@ def preparar_modelos_variante(
     tempo_cal = round(time.perf_counter() - t0, 2)
 
     payload_local = {
+        "preset": preset,
         "variante": variante,
         "per_channel": bool(spec["per_channel"]),
         "metodo_calibracao": spec["metodo_calibracao"],
@@ -542,7 +642,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Benchmark comparativo CX-01: per_channel e calibração Entropy/Percentile no ONNX INT8"
     )
+    parser.add_argument("--preset", choices=("M-N-M-M", "N-N-N-N"), default="M-N-M-M")
     parser.add_argument("--variantes", nargs="+", default=VARIANTES_PADRAO, choices=list(ESPECIFICACAO_VARIANTES))
+    parser.add_argument("--fp32-root", type=Path, default=None)
+    parser.add_argument("--fp16-root", type=Path, default=None)
+    parser.add_argument("--int8-padrao-root", type=Path, default=None)
+    parser.add_argument("--seletivo-root", type=Path, default=None)
+    parser.add_argument("--cx01-root", type=Path, default=None)
     parser.add_argument("--max-imagens-calibracao", type=int, default=50)
     parser.add_argument("--amostras-indomain", type=int, default=20)
     parser.add_argument("--seed", type=int, default=42)
@@ -554,7 +660,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--saida-dir",
         type=Path,
-        default=Path("Benchmark/resultados_experimentos/cx_01_calibracao_int8"),
+        default=None,
     )
     parser.add_argument(
         "--telemetria",
@@ -565,11 +671,22 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
+    dirs = resolver_diretorios_padrao(
+        preset=args.preset,
+        fp32_root=args.fp32_root,
+        fp16_root=args.fp16_root,
+        int8_padrao_root=args.int8_padrao_root,
+        seletivo_root=args.seletivo_root,
+        cx01_root=args.cx01_root,
+        saida_dir=args.saida_dir,
+    )
+    saida_dir = dirs["saida_dir"]
+
     imagens = listar_imagens_avaliacao(args.dataset_dir, limite=args.limite)
     if args.dry_run:
         print(
-            f"[DRY-RUN] {EXPERIMENTO_ID}: {len(args.variantes)} variantes × {len(imagens)} imgs "
-            f"+ {args.amostras_indomain} amostras in-domain -> {args.saida_dir}"
+            f"[DRY-RUN] {EXPERIMENTO_ID} (preset={args.preset}): {len(args.variantes)} variantes × {len(imagens)} imgs "
+            f"+ {args.amostras_indomain} amostras in-domain -> {saida_dir}"
         )
         for v in args.variantes:
             print(f"  - {v}: {ESPECIFICACAO_VARIANTES[v]['descricao']}")
@@ -578,9 +695,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     inicio_exp = time.perf_counter()
     preparados: dict[str, dict[str, Any]] = {}
     for variante in args.variantes:
-        print(f"\n[PREP] Preparando modelos de '{variante}'...")
+        print(f"\n[PREP] Preparando modelos de '{variante}' (preset={args.preset})...")
         preparados[variante] = preparar_modelos_variante(
             variante,
+            fp32_root=dirs["fp32_root"],
+            seletivo_root=dirs["seletivo_root"],
+            cx01_root=dirs["cx01_root"],
+            fp16_root=dirs["fp16_root"],
+            int8_padrao_root=dirs["int8_padrao_root"],
+            preset=args.preset,
             max_imagens_calibracao=args.max_imagens_calibracao,
             regerar=args.regerar,
         )
@@ -606,7 +729,15 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     # Garante referência FP32 para comparação in-domain mesmo quando filtrada
     if "fp32_referencia" not in preparados:
-        preparados["fp32_referencia"] = preparar_modelos_variante("fp32_referencia")
+        preparados["fp32_referencia"] = preparar_modelos_variante(
+            "fp32_referencia",
+            fp32_root=dirs["fp32_root"],
+            seletivo_root=dirs["seletivo_root"],
+            cx01_root=dirs["cx01_root"],
+            fp16_root=dirs["fp16_root"],
+            int8_padrao_root=dirs["int8_padrao_root"],
+            preset=args.preset,
+        )
 
     referencias_fp32: dict[str, list[dict[str, Any]]] = {}
     for fam, amostras in amostras_por_familia.items():
@@ -665,6 +796,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         metodologia=METODOLOGIA,
         duracao_execucao_s=duracao_s,
         parametros={
+            "preset": args.preset,
             "variantes": args.variantes,
             "max_imagens_calibracao_cx01": args.max_imagens_calibracao,
             "amostras_indomain": args.amostras_indomain,
@@ -685,20 +817,20 @@ def main(argv: Sequence[str] | None = None) -> None:
     metadados["resumo_172"] = resumos_172
     metadados["fidelidade_indomain"] = fidelidade_rows
 
-    args.saida_dir.mkdir(parents=True, exist_ok=True)
+    saida_dir.mkdir(parents=True, exist_ok=True)
     salvar_csv_experimento(
         anexar_colunas_metadados_csv(resumos_172, metadados),
         COLUNAS_RESUMO_172_CSV,
-        args.saida_dir / "calibracao_resumo_172.csv",
+        saida_dir / "calibracao_resumo_172.csv",
     )
     salvar_csv_experimento(
         anexar_colunas_metadados_csv(fidelidade_rows, metadados),
         COLUNAS_FIDELIDADE_CSV,
-        args.saida_dir / "fidelidade_indomain.csv",
+        saida_dir / "fidelidade_indomain.csv",
     )
-    salvar_metadados_json(metadados, args.saida_dir / "metadados.json")
+    salvar_metadados_json(metadados, saida_dir / "metadados.json")
 
-    print(f"\nExperimento {EXPERIMENTO_ID} concluído em {duracao_s:.2f} s -> {args.saida_dir}")
+    print(f"\nExperimento {EXPERIMENTO_ID} concluído em {duracao_s:.2f} s -> {saida_dir}")
 
 
 if __name__ == "__main__":

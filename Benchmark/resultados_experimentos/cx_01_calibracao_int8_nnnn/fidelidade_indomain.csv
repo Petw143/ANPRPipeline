@@ -1,0 +1,15 @@
+variante,familia,total_amostras,leituras_validas_regex,validas_regex_pct,acordos_fp32,acordo_fp32_pct,cer_vs_fp32_medio,media_chars_detectados,confianca_media,data_hora,hardware_execucao,gpu_nome,duracao_benchmark_s
+fp32_referencia,renavam,20,14,70.0,20,100.0,0.0,7.2,0.8921,2026-12-03T01:42:19-03:00,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),357.05
+fp32_referencia,mercosur,20,17,85.0,20,100.0,0.0,6.7,0.928,2026-12-03T01:42:19-03:00,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),357.05
+fp16,renavam,20,14,70.0,20,100.0,0.0,7.2,0.8921,2026-12-03T01:42:19-03:00,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),357.05
+fp16,mercosur,20,17,85.0,20,100.0,0.0,6.7,0.9281,2026-12-03T01:42:19-03:00,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),357.05
+int8_padrao,renavam,20,14,70.0,15,75.0,0.0911,7.15,0.8993,2026-12-03T01:42:19-03:00,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),357.05
+int8_padrao,mercosur,20,17,85.0,19,95.0,0.0071,6.7,0.9063,2026-12-03T01:42:19-03:00,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),357.05
+int8_minmax_pertensor,renavam,20,14,70.0,13,65.0,0.1168,7.35,0.8659,2026-12-03T01:42:19-03:00,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),357.05
+int8_minmax_pertensor,mercosur,20,15,75.0,16,80.0,0.0857,6.75,0.8552,2026-12-03T01:42:19-03:00,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),357.05
+int8_minmax_perchannel,renavam,20,14,70.0,14,70.0,0.107,7.15,0.8843,2026-12-03T01:42:19-03:00,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),357.05
+int8_minmax_perchannel,mercosur,20,12,60.0,13,65.0,0.15,6.4,0.8049,2026-12-03T01:42:19-03:00,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),357.05
+int8_entropy_perchannel,renavam,20,14,70.0,15,75.0,0.0849,7.1,0.8837,2026-12-03T01:42:19-03:00,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),357.05
+int8_entropy_perchannel,mercosur,20,13,65.0,14,70.0,0.1429,6.35,0.8151,2026-12-03T01:42:19-03:00,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),357.05
+int8_percentile_perchannel,renavam,20,13,65.0,14,70.0,0.0862,7.3,0.8725,2026-12-03T01:42:19-03:00,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),357.05
+int8_percentile_perchannel,mercosur,20,12,60.0,11,55.0,0.1714,6.6,0.7957,2026-12-03T01:42:19-03:00,CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics,CPU (sem GPU CUDA),357.05
