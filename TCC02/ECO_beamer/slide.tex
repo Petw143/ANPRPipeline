@@ -122,6 +122,113 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
     % =========================================================
     % SEÇÃO 2 — ARQUITETURA E DECISÕES (B9-04: S04–S07)
     % =========================================================
+    \section{Arquitetura e Decisões}
+
+    % --- S04: Visão Geral do Pipeline Hierárquico (2:30 - 3:30) ---
+    \begin{frame}{Visão geral do \emph{pipeline} hierárquico}
+        \vspace{-0.22cm}
+        \begin{center}
+            \includegraphics[width=0.98\textwidth,height=4.30cm,keepaspectratio]{pipeline_diagram_pt.pdf}
+        \end{center}
+        \vspace{-0.02cm}
+        \begin{columns}[T,onlytextwidth]
+            \column{0.315\textwidth}
+            \begin{block}{\scriptsize 1. Contexto primeiro}
+                \scriptsize Vínculo veículo--placa filtra falsos positivos antes do OCR.
+            \end{block}
+
+            \column{0.315\textwidth}
+            \begin{block}{\scriptsize 2. Custo sob demanda}
+                \scriptsize Retificação e YOLO só rodam quando necessários.
+            \end{block}
+
+            \column{0.315\textwidth}
+            \begin{block}{\scriptsize 3. OCR especializado}
+                \scriptsize Modelos distintos por padrão e validação gramatical.
+            \end{block}
+        \end{columns}
+    \end{frame}
+
+    % --- S05: Contexto Espacial e Retificação Condicional (3:30 - 4:30) ---
+    \begin{frame}{Contexto espacial e retificação condicional}
+        \vspace{-0.20cm}
+        \begin{columns}[T,onlytextwidth]
+            \column{0.47\textwidth}
+            \centering
+            \includegraphics[width=\textwidth,height=3.80cm,keepaspectratio]{validacao_espacial_pt.pdf}
+            \vspace{0.08cm}
+            \raggedright\scriptsize
+            \begin{itemize}\setlength{\itemsep}{2pt}
+                \item Aceite por $S_{\mathrm{geom}} \ge 0{,}35$ (confiança só desempata): \ctextbf{0 falsas associações}.
+                \item Elimina letreiros e adesivos antes do recorte.
+            \end{itemize}
+
+            \column{0.50\textwidth}
+            \centering
+            \includegraphics[width=\textwidth,height=3.80cm,keepaspectratio]{fluxograma_correcao_perspectiva_pt_drawio.pdf}
+            \vspace{0.08cm}
+            \raggedright\scriptsize
+            \begin{itemize}\setlength{\itemsep}{2pt}
+                \item \emph{Early-exit} em $|\theta| \le 3^\circ$ poupa CPU e evita distorção.
+                \item \emph{Upscaling} \texttt{320$\times$100}: \ctextbf{36$\times$ menos pixels} ($67{,}5\% \to 70{,}0\%$ na calibração).
+            \end{itemize}
+        \end{columns}
+    \end{frame}
+
+    % --- S06: Roteamento HSV, OCR Especializado e Regex (4:30 - 5:30) ---
+    \begin{frame}{Roteamento HSV, OCR especializado e Regex}
+        \vspace{-0.12cm}
+        \begin{columns}[c,onlytextwidth]
+            \column{0.47\textwidth}
+            \footnotesize
+            \begin{itemize}\setlength{\itemsep}{4pt}
+                \item \ctextbf{Heurística HSV:} analisa faixa azul nos \texttt{30\%} superiores ($< 0{,}2\text{ ms}$).
+                \item \ctextbf{4 regimes:} decide Mercosul ou Antigo direto e aciona \emph{fallback} \texttt{YOLO26-N} se $C_{\mathrm{HSV}} < \tau_{\mathrm{HSV}}$.
+                \item \ctextbf{Validação Regex:} correção posicional (\texttt{I}$\to$\texttt{1}, \texttt{O}$\to$\texttt{0}) sob \texttt{LLLNLNN} / \texttt{LLLNNNN}.
+            \end{itemize}
+            \vspace{0.08cm}
+            \begin{block}{\scriptsize Detalhe crítico no OCR}
+                \scriptsize \texttt{end2end=False} e \texttt{IoU=0,25} evitam que a supressão interna descarte dígitos repetidos ou colados na exportação.
+            \end{block}
+
+            \column{0.50\textwidth}
+            \centering
+            \includegraphics[width=\textwidth,height=5.05cm,keepaspectratio]{exemplo_regex_ieee_pt.pdf}
+        \end{columns}
+    \end{frame}
+
+    % --- S07: Dados Hold-Out e Engenharia para Borda (5:30 - 6:30) ---
+    \begin{frame}{Dados \emph{hold-out} e engenharia para borda}
+        \vspace{-0.15cm}
+        \begin{columns}[T,onlytextwidth]
+            \column{0.48\textwidth}
+            \begin{block}{\scriptsize Base e Protocolo Experimental}
+                \scriptsize
+                \begin{itemize}\setlength{\itemsep}{2pt}
+                    \item 4 bases \texttt{80/20} (\emph{transfer learning} COCO/ImageNet, RTX 5090).
+                    \item \ctextbf{172 imagens \emph{hold-out}} isoladas (\texttt{71} Mercosul, \texttt{1} dupla, \texttt{100} RENAVAM).
+                    \item Bancada CPU x86 (\texttt{Ryzen 5 PRO 4650U}) + Wilson (95\%) e McNemar.
+                \end{itemize}
+            \end{block}
+            \vspace{0.08cm}
+            \centering
+            \includegraphics[height=1.55cm,keepaspectratio]{raspberry_pi_5_clean.png}\hspace{0.45cm}%
+            \includegraphics[height=1.55cm,keepaspectratio]{jetson_orin_nano_clean.png}
+            \par\vspace{0.04cm}
+            \scriptsize\textcolor{mutedgray}{Alvos de implantação: Raspberry Pi 5 e Jetson Orin Nano (ensaios em bancada x86).}
+
+            \column{0.49\textwidth}
+            \begin{block}{\scriptsize 4 Pilares de Otimização Embarcada}
+                \footnotesize
+                \begin{enumerate}\setlength{\itemsep}{4pt}
+                    \item \ctextbf{Código:} \emph{Zero-I/O}, \emph{lazy loading} e sem JSON no \emph{hot path}.
+                    \item \ctextbf{Escala e resolução:} ablação \texttt{imgsz} + Fronteira de Pareto.
+                    \item \ctextbf{Runtimes:} exportação ONNX, NCNN e TensorRT.
+                    \item \ctextbf{Quantização:} PTQ INT8 seletivo com calibração por etapa (\emph{pruning} descartado).
+                \end{enumerate}
+            \end{block}
+        \end{columns}
+    \end{frame}
 
     % =========================================================
     % SEÇÃO 3 — RESULTADOS E DISCUSSÃO (B9-05/B9-06: S08–S12)
