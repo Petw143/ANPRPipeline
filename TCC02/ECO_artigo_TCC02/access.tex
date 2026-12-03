@@ -624,7 +624,127 @@ O achado central da Tabela~\ref{tab:pareto_cpu} é o domínio absoluto do arranj
 
 Esse resultado explica-se pela convergência de três efeitos complementares: primeiro, o detector \texttt{YOLO26n} igualou a taxa de detecção do modelo \texttt{Medium} ($170/172 = 98,8\%$); segundo, o reconhecedor \texttt{V26Nano/renavam.pt} superou o \texttt{Medium} ($51,0\%$ contra $47,0\%$) e o \texttt{Small} ($43,0\%$) nas placas antigas em razão de menor sobreajuste aos recortes esticados de treino; e terceiro, a validação sintática por Regex ampliou os resgates exclusivos de $+9$ para $+14$ (\texttt{YOLO}) e $+13$ (\texttt{HSV}), absorvendo pequenas confusões de caracteres em modelos leves. Adicionalmente, a heurística HSV resolveu $85,3\%$ a $88,2\%$ das placas diretamente, permanecendo entre $0,5$ e $1,2\text{ p.p.}$ do classificador neural puro e entregando ganho direto de $10,8\%$ na latência ponta a ponta do \texttt{N-N-N-N} em $\text{OCR} = 640\text{ px}$ ($135,5$ para $120,8\text{ ms}$), embora o arranjo \texttt{M-N-M-M} com HSV retenha o maior acerto isolado no padrão Mercosul ($88,7\%$, mesmo em $416\text{ px}$).
 
-% TODO(T6-10): Inserir Subseções IV-E (Quantização PTQ), IV-F (Pipeline vs YOLO26-OCR) e IV-G (Recomendações/Limitações/K-Fold).
+\subsection{Exportação Multi-Formato e Quantização Pós-Treinamento (PTQ)}
+Para avaliar a redução da pegada de armazenamento e a fidelidade numérica em formatos portáveis de borda, os quatro modelos da configuração \texttt{M-N-M-M} foram convertidos para ONNX em precisões FP32, FP16 e INT8 pós-treinamento (PTQ) via ONNX Runtime em CPU. Durante a auditoria pós-exportação, constatou-se que os pesos originais \texttt{.pt} do Ultralytics já são armazenados em \texttt{torch.float16} ($129,31\text{ MiB}$ totais), sendo promovidos em memória para FP32 na execução PyTorch; ao exportar para ONNX FP32, o conjunto completo dobra para $239,86\text{ MiB}$, enquanto ONNX FP16 reduz o tamanho em $49,9\%$ ($120,16\text{ MiB}$), mas exige conversões contínuas \texttt{FP16}$\leftrightarrow$\texttt{FP32} em CPUs x86 sem instruções vetoriais \texttt{AVX-512 FP16}.
+
+Na quantização INT8 estática, o procedimento padrão do Ultralytics sobre o grafo completo produziu colapso integral dos três detectores ($0/172$ placas localizadas, com escores máximos pós-Sigmoide iguais a $0,0$ e $61,87\text{ MiB}$). A inspeção direta dos tensores de saída revelou a causa estrutural: os nós finais da cabeça \texttt{Detect} (\texttt{/model.23/}) concatenam coordenadas espaciais em pixels ($0$--$648$) e probabilidades de classe pós-Sigmoide ($0$--$1$) sob um único tensor quantizado com escala global ($\approx 2,54$), arredondando integralmente as confianças para zero. A adoção da quantização seletiva QDQ --- preservando os nós críticos de \texttt{/model.23/} em FP32 ($95$ nós no detector veículo--placa e $79$ em cada reconhecedor) com \texttt{end2end=False} nos estágios de OCR --- eliminou o colapso e reduziu o conjunto para $73,61\text{ MiB}$ ($-69,3\%$ frente ao ONNX FP32 e $-43,1\%$ frente aos pesos \texttt{.pt}).
+
+Para superar a exaustão de memória observada na coleta de histogramas sem passo (em torno de $1,1$ a $1,2\text{ GiB}$ de ativações por imagem nas $\approx 170$ camadas convolucionais), utilizou-se calibração em fluxo por imagem (\texttt{CalibStridedMinMax} $= 1$), estabilizando o consumo de memória residente entre $1,4$ e $1,6\text{ GiB}$. A Tabela~\ref{tab:ptq_onnx} consolida o desempenho ponta a ponta nas $172$ imagens entre o modelo ONNX FP32, as referências preliminares FP16/INT8 padrão e as variantes de quantização seletiva \emph{per-tensor} e \emph{per-channel}.
+
+\begin{table*}[!t]
+\centering
+\caption{Avaliação em CPU de Exportação ONNX e Quantização PTQ Seletiva (\texttt{M-N-M-M}, $172$ Imagens)}
+\label{tab:ptq_onnx}
+\renewcommand{\arraystretch}{1.14}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccccc}
+\toprule
+\textbf{Variante ONNX (\texttt{M-N-M-M})} &
+\textbf{Calibração / Canal} &
+\textbf{Det. ($172$)} &
+\textbf{Bruto} &
+\textbf{E2E ($+$Regex)} &
+\textbf{Merc. ($71$)} &
+\textbf{Leg. ($100$)} &
+\textbf{CER} &
+\textbf{Lat. Média ($p_{95}$) ($\text{ms}$)} &
+\textbf{Disco ($\text{MiB}$)} \\
+\midrule
+ONNX FP32 (referência) &
+--- & $170$ ($98,84\%$) & $58,72\%$ & $107$ ($62,21\%$, $+6$) & $\mathbf{87,32\%}$ & $45,00\%$ & $0,2076$ & $902,47$ ($997,05$) & $239,86$ \\
+ONNX FP16$^{\mathrm{a}}$ &
+--- & $170$ ($98,84\%$) & --- & $108$ ($62,79\%$, $+10$) & --- & --- & --- & $906,50$ (---) & $120,16$ \\
+ONNX INT8 padrão$^{\mathrm{a}}$ &
+\texttt{MinMax} / tensor & $0$ ($0,00\%$) & --- & $0$ ($0,00\%$) & $0,00\%$ & $0,00\%$ & --- & $712,90$ (---) & $61,87$ \\
+\textbf{INT8 Seletivo (\emph{per-tensor})} &
+\textbf{\texttt{MinMax} ($300$) / tensor} &
+$170$ ($98,84\%$) & $\mathbf{63,95\%}$ & $\mathbf{120}$ ($\mathbf{69,77\%}$, $+10$) & $80,28\%$ & $\mathbf{63,00\%}$ & $\mathbf{0,1155}$ & $\mathbf{775,06}$ ($\mathbf{896,12}$) & $\mathbf{73,61}$ \\
+INT8 Seletivo (\emph{per-channel}) &
+\texttt{MinMax} ($50$) / canal & $170$ ($98,84\%$) & $26,16\%$ & $47$ ($27,33\%$, $+2$) & $49,30\%$ & $12,00\%$ & $0,4763$ & $792,82$ ($901,83$) & $74,12$ \\
+INT8 Seletivo (\emph{per-channel}) &
+Entropia KL ($50$) / canal & $170$ ($98,84\%$) & $29,07\%$ & $52$ ($30,23\%$, $+2$) & $54,93\%$ & $13,00\%$ & $0,4535$ & $802,48$ ($951,16$) & $74,12$ \\
+INT8 Seletivo (\emph{per-channel}) &
+Percentil ($50$) / canal & $170$ ($98,84\%$) & $26,16\%$ & $47$ ($27,33\%$, $+2$) & $47,89\%$ & $13,00\%$ & $0,4560$ & $788,45$ ($867,37$) & $74,12$ \\
+\bottomrule
+\multicolumn{10}{l}{\footnotesize $^{\mathrm{a}}$Medições da bateria preliminar de exportação (\texttt{ultralytics}~$8.4.14$); na variante INT8 padrão sem proteção de \texttt{/model.23/}, todas as confianças colapsaram para $0,0$.}
+\end{tabular}%
+}
+\end{table*}
+
+Como evidencia a Tabela~\ref{tab:ptq_onnx}, a configuração \textbf{INT8 Seletivo \emph{per-tensor}} alcançou o melhor resultado do pipeline em ONNX: obteve $120/172$ acertos exatos ($69,77\%$), superando a referência ONNX FP32 ($62,21\%$) em $+7,56\text{ p.p.}$, reduzindo o CER global de $0,2076$ para $0,1155$ e diminuindo a latência média em $14,1\%$ ($902,47$ para $775,06\text{ ms}$; $1,29\text{ FPS}$). Esse ganho concentrou-se nos modelos de OCR quantizados via \texttt{Conv} QDQ calibrados com $300$ amostras isoladas de treinamento, impulsionando as placas antigas de $45,00\%$ para $63,00\%$ (em contraste com a variante mista com OCR em FP16, que manteve $61,6\%$). Na verificação de fidelidade numérica em $20$ amostras internas de validação, o modelo \emph{per-tensor} preservou $85,0\%$ de acordo exato com o FP32 no subconjunto Mercosul ($\mathrm{CER} = 0,0571$) e $65,0\%$ no legado ($\mathrm{CER} = 0,2110$).
+
+Em oposição, a quantização \emph{per-channel} em CPU x86 sofreu degradação acentuada ($27,33\%$ a $30,23\%$), com a calibração por Entropia KL superando \texttt{MinMax} e Percentil ($54,93\%$ contra $49,30\%$ e $47,89\%$ em Mercosul). Essa queda decorre de uma limitação arquitetural do backend \texttt{MLAS} do ONNX Runtime em processadores \texttt{AVX2} sem extensões \texttt{AVX-512 VNNI}: multiplicações \texttt{QUInt8} $\times$ \texttt{QInt8} são executadas via acumulador de $16\text{ bits}$ (\texttt{VPMADDUBSW}); sem redução de faixa, escalas independentes muito pequenas por canal provocam saturação (\emph{overflow}) do acumulador \texttt{INT16} e suprimem caixas de caracteres (reduzindo o acordo interno no Mercosul para $30,0\%$--$35,0\%$). Ressalta-se que em GPUs TensorRT (Jetson Orin Nano) e processadores ARM com \texttt{DotProd} (Raspberry Pi 5) a acumulação ocorre nativamente em $32\text{ bits}$ (\texttt{INT32}), eliminando essa restrição específica da bancada x86.
+
+\subsection{Comparativo Controlado: Pipeline Modular contra \texttt{YOLO26-OCR}}
+Os seis braços experimentais definidos na Subseção~III-G foram avaliados sequencialmente sobre todas as $172$ imagens de teste na mesma sessão controlada em CPU ($313,08\text{ s}$ totais sob \texttt{ultralytics}~$8.4.225$ e ONNX Runtime $1.23.2$, com temperatura média monitorada via \texttt{thermal\_sysfs} entre $79,08^\circ\text{C}$ e $86,76^\circ\text{C}$, e picos entre $87,0^\circ\text{C}$ e $94,0^\circ\text{C}$). Fig.~\ref{fig:comparativo_yolo26_ocr} contrasta graficamente acurácia, latência, tamanho em disco e CER entre as arquiteturas, enquanto a Tabela~\ref{tab:yolo26_ocr} reúne todos os indicadores quantitativos.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.96\textwidth]{comparativo_yolo26_ocr_pt.pdf}
+    \caption{Comparativo experimental controlado de seis braços entre o pipeline modular (\texttt{M-N-M-M} e embarcado \texttt{N-N-N-N + HSV}) e a abordagem \texttt{YOLO26-OCR} em versões \emph{zero-shot} e \emph{fine-tuned} ($172$ imagens em CPU): (a) acurácia estrita ponta a ponta global, Mercosul e legado (\%); (b) latência média ($\text{ms}$), taxa de quadros ($\text{FPS}$), tamanho dos pesos em disco ($\text{MiB}$) e CER.}
+    \label{fig:comparativo_yolo26_ocr}
+\end{figure*}
+
+\begin{table*}[!t]
+\centering
+\caption{Comparativo Controlado de Seis Braços Entre o Pipeline Modular e \texttt{YOLO26-OCR} ($172$ Imagens, Bancada CPU)}
+\label{tab:yolo26_ocr}
+\renewcommand{\arraystretch}{1.14}
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccccccc}
+\toprule
+\textbf{Braço Avaliado} &
+\textbf{Det. ($172$)} &
+\textbf{Bruto} &
+\textbf{E2E ($+$Regex)} &
+\textbf{Vál. Regex} &
+\textbf{Merc. ($71$)} &
+\textbf{Leg. ($100$)} &
+\textbf{CER} &
+\textbf{Pos.} &
+\textbf{Lat. Média ($p_{95}$) ($\text{ms}$)} &
+\textbf{FPS} &
+\textbf{Disco ($\text{MiB}$)} \\
+\midrule
+Pipeline Base (\texttt{M-N-M-M}) &
+$98,84\%$ ($170$) & $56,98\%$ & $101$ ($58,72\%$, $+3$) & $68,82\%$ & $85,92\%$ & $40,00\%$ & $0,2259$ & $70,60\%$ & $506,24$ ($624,83$) & $1,98$ & $129,31$ \\
+\textbf{Pipeline Embarcado (\texttt{N-N-N-N} $+$ HSV)} &
+$99,42\%$ ($171$) & $57,56\%$ & $109$ ($63,37\%$, $+10$) & $67,84\%$ & $78,87\%$ & $53,00\%$ & $0,1383$ & $74,79\%$ & $\mathbf{93,90}$ ($\mathbf{132,67}$) & $\mathbf{10,65}$ & $\mathbf{18,61}$ \\
+\texttt{YOLO26-OCR} \emph{Zero-Shot} (\emph{Full}) &
+$97,67\%$ ($168$) & $72,67\%$ & $139$ ($80,81\%$, $+14$) & $90,48\%$ & $83,10\%$ & $80,00\%$ & $0,1125$ & $87,08\%$ & $432,41$ ($1113,17$) & $2,31$ & $78,53$ \\
+\texttt{YOLO26-OCR} \emph{Zero-Shot} (\emph{Crop}) &
+$99,42\%$ ($171$) & $54,65\%$ & $106$ ($61,63\%$, $+12$) & $68,42\%$ & $73,24\%$ & $54,00\%$ & $0,2861$ & $67,48\%$ & $300,41$ ($621,42$) & $3,33$ & $83,71$ \\
+\texttt{YOLO26-OCR} \emph{Fine-Tuned} (\emph{Full}) &
+$\mathbf{100,00\%}$ ($172$) & $70,35\%$ & $131$ ($76,16\%$, $+10$) & $90,70\%$ & $76,06\%$ & $77,00\%$ & $0,0552$ & $91,07\%$ & $205,98$ ($275,59$) & $4,85$ & $78,51$ \\
+\textbf{\texttt{YOLO26-OCR} \emph{Fine-Tuned} (\emph{Crop})} &
+$99,42\%$ ($171$) & $\mathbf{79,07\%}$ & $\mathbf{154}$ ($\mathbf{89,53\%}$, $\mathbf{+18}$) & $\mathbf{97,08\%}$ & $\mathbf{92,96\%}$ & $\mathbf{88,00\%}$ & $\mathbf{0,0328}$ & $\mathbf{96,05\%}$ & $230,16$ ($285,99$) & $4,34$ & $83,70$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+O melhor desempenho preditivo global foi alcançado pela arquitetura híbrida \textbf{\texttt{YOLO26-OCR} \emph{Fine-Tuned} (\emph{Crop})}, que atingiu $154/172$ acertos exatos ($89,53\%$, com $92,96\%$ em Mercosul, $88,00\%$ no padrão legado, $\mathrm{CER} = 0,0328$ e acurácia posicional de $96,05\%$). Essa configuração combinou sinergicamente o detector de veículo--placa do pipeline ($99,42\%$ de localização), a retificação geométrica condicional, o detector de linha ajustado (\texttt{yolo26\_text\_ft\_best.pt}), o reconhecedor sequencial \texttt{PP-OCRv6} e o corretor gramatical Regex ($+18$ placas resgatadas e $97,08\%$ de saídas válidas). Em comparação à variante \emph{zero-shot} sobre o recorte ($61,63\%$, na qual $40/172$ recortes não tiveram nenhuma região textual detectada fora da cena completa), o ajuste fino OBB elevou a acurácia em $+27,90\text{ p.p.}$ e reduziu o CER em $8,7\times$.
+
+Na execução direta em cena inteira (\emph{Full}), o modelo \emph{zero-shot} ($80,81\%$) demonstrou vulnerabilidade semântica a textos ambientais: sem validação espacial veículo--placa, regiões como letreiros e emblemas automotivos acionam \texttt{PP-OCRv6} --- chegando a converter o emblema \texttt{"PEUGEOT"} na sequência sintática \texttt{"PEU6E07"} --- e elevam a latência de cauda para $p_{95} = 1113,17\text{ ms}$ ($p_{99} = 1371,56\text{ ms}$). O ajuste fino em imagem inteira (\emph{Fine-Tuned Full}) suprimiu tais falsos positivos, reduzindo a latência média pela metade ($432,41$ para $205,98\text{ ms}$), o $p_{95}$ em $4,0\times$ ($275,59\text{ ms}$) e o CER para $0,0552$, embora tenha obtido $4,65\text{ p.p.}$ menos acerto exato que o \emph{zero-shot} ($76,16\%$) pela ausência de retificação e ampliação em placas pequenas.
+
+Sob a ótica de implantação embarcada e portabilidade, o \textbf{Pipeline Embarcado (\texttt{N-N-N-N} $+$ HSV)} permanece dominante em eficiência computacional: executou em $93,90\text{ ms}$ ($10,65\text{ FPS}$, $p_{95} = 132,67\text{ ms}$), sendo $2,45\times$ mais rápido na média, $2,15\times$ mais previsível no percentil $95$ e $4,50\times$ menor em disco ($18,61\text{ MiB}$) que o melhor braço \texttt{YOLO26-OCR} ($230,16\text{ ms}$, $83,70\text{ MiB}$). Além disso, o pipeline puramente baseado em YOLO26 é integralmente compatível com Python~$3.10$, ONNX Runtime, TensorRT e NCNN, enquanto a interface oficial \texttt{solutions.OCR} depende do arquivo \texttt{PP-OCRv6\_}\allowbreak\texttt{medium\_rec.onnx} ($73,1\text{ MiB}$), exige Python~$\geq 3.11$ com \texttt{onnxruntime} $\geq 1.26.0$ em modo nativo e não possui suporte direto ao formato NCNN.
+
+\subsection{Recomendações de Implantação Embarcada, Limitações e Trabalhos Futuros}
+Com base na caracterização conjunta de acurácia, latência de cauda, consumo em disco e compatibilidade de \emph{runtime}, derivam-se diretrizes objetivas para implantação em hardware embarcado de borda:
+\begin{itemize}
+    \item \emph{Raspberry Pi 5 (CPU ARM Cortex-A76, sem CUDA):} recomenda-se o pipeline modular \texttt{N-N-N-N} com classificação híbrida HSV ($\tau_{\mathrm{HSV}} = 0,85$), resolução de entrada \texttt{640/224/640} (ou \texttt{512/224/416} quando a frota for majoritariamente Mercosul) exportado para \textbf{NCNN FP16}. Além de demandar apenas $18,61\text{ MiB}$ nos pesos originais e já alcançar $10,65\text{ FPS}$ em CPU x86 antes das otimizações vetoriais ARM NEON e \texttt{DotProd}, o pipeline modular contorna a ausência de suporte do \texttt{PP-OCRv6} no ambiente NCNN.
+    \item \emph{NVIDIA Jetson Orin Nano (GPU Ampere \texttt{sm\_87}, Ubuntu $22.04$ / Python~$3.10$):} para cenários orientados à máxima taxa de quadros, menor uso de memória unificada e compatibilidade nativa com Python~$3.10$, recomenda-se compilar o arranjo \texttt{N-N-N-N} $+$ HSV (ou o híbrido \texttt{N-N-M-N} em frotas Mercosul) para \textbf{TensorRT FP16} ou precisão mista (detecção e classificação em INT8 com acumulação nativa \texttt{INT32} nos \emph{Tensor Cores} e OCR em FP16). Caso o requisito prioritário seja acurácia máxima em frota mista ($89,53\%$), recomenda-se a combinação híbrida \texttt{detector Nano + retificação condicional + YOLO26-OCR Fine-Tuned} operada via executor ONNX Runtime compatível com Python~$3.10$ ou conversão do detector OBB para TensorRT FP16.
+\end{itemize}
+
+Por fim, reconhecem-se quatro limitações principais deste estudo, que orientam diretamente os trabalhos futuros:
+\begin{enumerate}
+    \item \emph{Ausência de validação cruzada k-fold:} todos os modelos supervisionados foram treinados e validados sob particionamento fixo \emph{hold-out} ($80\%/20\%$), apoiados pela reserva externa estrita das $172$ imagens de teste, \textbf{sem utilização de validação cruzada \emph{k-fold}} nesta campanha. Como trabalho futuro prioritário, prevê-se a aplicação de validação cruzada \emph{k-fold} estratificada nos conjuntos de treinamento e validação para quantificar a variância estatística entre partições e confirmar a estabilidade dos hiperparâmetros.
+    \item \emph{Re-anotação e ampliação de \texttt{RENAVAM\_Chars}:} a reconstrução do conjunto de caracteres do padrão legado --- preservando a razão de aspecto retangular natural sem estiramento quadrado para $640 \times 640\text{ px}$, restaurando as $36$ classes alfanuméricas completas (com \texttt{I} e \texttt{O}) e incorporando recortes reais degradados de baixa resolução --- constitui a ação de maior retorno potencial sobre o gargalo remanescente do OCR modular.
+    \item \emph{Estudo ablativo controlado de aumento de dados:} o levantamento dos registros de treinamento confirmou a aplicação integral da política padrão de \emph{data augmentation} da suíte Ultralytics; trabalhos futuros deverão conduzir experimentos ablativos A/B comparando modelos treinados com e sem ampliação dinâmica e avaliando especificamente a supressão do espelhamento horizontal (\texttt{fliplr} $= 0,5$) nos reconhecedores de caracteres assimétricos.
+    \item \emph{Validação em campo nos dispositivos embarcados físicos:} como o ambiente experimental deste trabalho operou em GPU de bancada e CPU x86 sem CUDA e sem hardware ARM físico, os fluxos automatizados de exportação e telemetria desenvolvidos no repositório (\texttt{tegrastats} na Jetson Orin Nano e \texttt{vcgencmd} no Raspberry Pi 5) deverão ser executados diretamente nas placas-alvo para aferição de latência real, potência consumida e comportamento térmico em campo, expandindo ainda os ensaios para placas de motocicletas em duas linhas e cenários em veículos aéreos não tripulados.
+\end{enumerate}
 
 \section{Conclusão}
 \label{sec:conclusion}
