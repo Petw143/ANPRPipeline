@@ -1,27 +1,34 @@
-# Pipeline de Detecção e Leitura de Placas Veiculares
+# ANPRPipeline — Pipeline Modular de Reconhecimento de Placas Veiculares
 
-Este projeto implementa um pipeline em Python para detectar veículos e placas em imagens, validar a relação geométrica entre ambos, reconhecer os caracteres e validar o formato da placa brasileira.
+Pipeline modular em Python para detecção de veículos e placas brasileiras (**Mercosul/PIV `LLLNLNN`** e **RENAVAM/antigo `LLLNNNN`**), validação espacial geométrica, retificação condicional de perspectiva, classificação híbrida de padrão (heurística HSV + *fallback* YOLO26), reconhecimento especializado de caracteres (`end2end=False`, `iou=0.25`) e validação sintática com correção controlada via expressões regulares.
 
 ## Funcionalidades
 
-- Detecção de veículo e placa com YOLO.
-- Validação espacial para verificar se a placa está dentro do veículo.
-- Recorte da placa e correção de perspectiva ou melhoria visual somente quando necessária.
-- Classificação da placa como Mercosul ou antiga.
-- Reconhecimento dos caracteres com modelos específicos para cada padrão.
-- Ordenação dos caracteres pela posição horizontal.
-- Validação final com regex e correção controlada de confusões comuns de OCR.
-- Execução em lote, processamento de uma imagem e modo de debug.
-- Benchmark isolado dos modelos e do pipeline completo.
+- Detecção conjunta de veículo e placa com YOLO26 (`detection`) e validação espacial geométrica (`is_placa_dentro_do_carro.py`).
+- Recorte com *clamping* seguro (`crop_placa.py`), retificação condicional de perspectiva (`corrigir_perspectiva.py`) e ajuste proporcional de qualidade (`melhorar_qualidade_placa.py`).
+- Classificação de padrão (**Mercosul** ou **antigo/RENAVAM**) por modelo YOLO dedicado ou heurística HSV com limiar de confiança padrão `0.85` e *fallback* automático para YOLO.
+- OCR especializado por padrão (`mercosur` / `renavam`) com carregamento sob demanda (*lazy loading*), cache em memória (`cache_modelos.py`) e ordenação horizontal dos caracteres.
+- Validação sintática e correção posicional controlada por regex (`validar_placa_mercosul.py`).
+- Modo embarcado sem I/O intermediário em disco (*zero-I/O*) e suporte a múltiplos formatos de inferência (`.pt`, ONNX `.onnx`, NCNN `_ncnn_model` e TensorRT `.engine`).
+- Suíte de benchmark neutro (`Benchmark/`) e scripts de experimentos reproduzíveis.
 
-## Requisitos
+## Requisitos e Instalação
 
-- Python 3.10 ou superior.
-- Dependências do projeto listadas em `requirements.txt`.
-- Modelos armazenados em `Models/`.
-- Imagens de teste em `Dataset/Test/` e rótulos em `Dataset/dataset_rotulos.json`.
+- **Python:** 3.10+
+- **Dependências principais:** [requirements.txt](requirements.txt) (`ultralytics`, `opencv-python`, `numpy`, `python-dotenv`, `onnx`, `onnxslim`, `onnxruntime`, `shapely`).
+- **Dependências extras (figuras e notebooks):** [requirements-dev.txt](requirements-dev.txt) (`matplotlib`, `Pillow`, `pandas`, `roboflow`).
+- **Pesos dos modelos:** armazenados localmente em `Models/` (não versionados no Git).
+- **Conjunto de avaliação:** `172` imagens em `Dataset/Test/` e rótulos em `Dataset/dataset_rotulos.json`.
 
-Instalação em ambiente Windows:
+### Linux / macOS
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+### Windows (PowerShell)
 
 ```powershell
 python -m venv .venv
@@ -29,192 +36,121 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-## Execução do pipeline
+Para gerar figuras ou executar os notebooks de treinamento, instale também as dependências de desenvolvimento e configure a variável `ROBOFLOW_API_KEY` usando [.env.example](.env.example) como modelo (sem versionar o arquivo `.env`):
 
-Use o ponto de entrada principal:
+```bash
+pip install -r requirements-dev.txt
+cp .env.example .env
+```
 
-```powershell
+## Estrutura do Projeto
+
+```text
+ANPRPipeline/
+├── main.py                      # CLI interativa e avaliação em lote
+├── pipeline.py                  # Orquestração das etapas do pipeline ANPR
+├── requirements.txt             # Dependências de execução
+├── requirements-dev.txt         # Dependências extras (figuras e notebooks)
+├── .env.example                 # Modelo de variáveis de ambiente (Roboflow)
+├── Dataset/
+│   ├── dataset_rotulos.json     # Rótulos das 172 imagens de avaliação
+│   └── Test/                    # Conjunto de teste hold-out
+├── Functions/                   # Visão computacional, HSV, cache e regex
+├── Models/                      # Pesos locais (.pt/.onnx/...) ignorados no Git
+├── scripts/
+│   ├── exportar_modelos.py      # Exportação reproduzível ONNX, NCNN e TensorRT
+│   └── preparar_calibracao_ptq.py # Preparação de calibração PTQ INT8
+├── Benchmark/
+│   ├── core.py                  # API neutra (warmup, percentis p50/p95/p99, FPS)
+│   ├── benchmark.py             # CLI neutro para modelos configuráveis
+│   ├── benchmark_placas.py      # Adaptador específico do pipeline
+│   ├── experimentos/            # Scripts dos estudos experimentais
+│   ├── resultados_experimentos/ # Tabelas .csv e metadados.json consolidados
+│   └── tests/                   # Testes unitários da camada neutra (10 testes)
+├── tests/                       # Testes unitários do pipeline e scripts (82 testes)
+├── Notebooks/                   # Notebooks de treinamento YOLO26 e YOLO26-OCR
+├── TCC02/                       # Código-fonte LaTeX (ECO_artigo_TCC02/) e figuras do artigo
+├── ACDSA/                       # Artigo ACDSA e scripts de geração de figuras IEEE
+└── docs/                        # Documentos de referência e diretrizes
+```
+
+## Execução do Pipeline
+
+Ponto de entrada principal (`Linux`, `macOS` ou `Windows`):
+
+```bash
 python main.py
 ```
 
-O programa oferece:
+O menu interativo permite:
 
 1. Processar todas as imagens de `Dataset/Test/`.
 2. Processar apenas as primeiras 10 imagens.
 3. Processar uma imagem informada pelo usuário.
-4. Executar o modo de debug e salvar pré-processamentos em `crops_debug/`.
+4. Executar o modo de debug salvando pré-processamentos em `crops_debug/`.
 
-Também é possível escolher a classificação da placa por modelo YOLO ou pela análise de cor HSV. O modo YOLO é o padrão.
+Também é possível selecionar classificação por **YOLO** ou **HSV híbrido** (`limiar_confianca_cor=0.85` por padrão em [pipeline.py](pipeline.py)). A exportação opcional de JSON em lote só ocorre quando habilitada explicitamente (`gerar_arquivo_resultados=True`).
 
-O processamento em lote não cria arquivos estáticos automaticamente. Quando necessário para depuração, a exportação pode ser habilitada explicitamente pelo parâmetro `gerar_arquivo_resultados=True` na função `processar_diretorio_teste()`.
+## Exportação e Quantização PTQ
 
-## Fluxo de processamento
+Os pesos `.pt` podem ser exportados para ONNX, NCNN e TensorRT mantendo `end2end=False` e `nms=False` nos reconhecedores de caracteres (`mercosur` e `renavam`):
 
-1. Um modelo YOLO detecta o veículo e a placa na imagem original.
-2. `is_placa_dentro_do_carro.py` verifica a compatibilidade geométrica entre as duas detecções.
-3. `crop_placa.py` recorta a região da placa.
-4. A perspectiva e a qualidade da imagem são avaliadas; correções são aplicadas apenas quando indicadas.
-5. O tipo da placa é identificado pelo modelo YOLO ou pela heurística HSV.
-6. São carregados os modelos adequados para os caracteres Mercosul ou RENAVAM.
-7. As detecções são ordenadas pela posição horizontal.
-8. A string final passa pela validação e pelas correções de regex.
+```bash
+# Simular argumentos e validar compatibilidade end2end sem gerar arquivos
+python scripts/exportar_modelos.py --formatos onnx ncnn engine --dry-run
 
-Quando a relação entre placa e veículo não é válida, o pipeline interrompe o processamento da imagem com `PlacaForaDoCarroException`.
+# Exportar arranjo compacto N-N-N-N para ONNX (FP32)
+python scripts/exportar_modelos.py --preset N-N-N-N --formatos onnx
 
-## Estrutura do projeto
+# Exportar para NCNN (Raspberry Pi 5 / ARM NEON)
+python scripts/exportar_modelos.py --preset N-N-N-N --formatos ncnn
 
-```text
-Pipeline-Deteccao/
-├── main.py                 # Interface e avaliação em lote
-├── pipeline.py             # Orquestração das etapas
-├── requirements.txt
-├── README.md
-├── Dataset/
-│   ├── dataset_rotulos.json
-│   └── Test/               # Imagens de avaliação
-├── Functions/              # Processamento, validação e utilitários
-├── Models/                 # Pesos YOLO organizados por versão e tamanho
-├── scripts/
-│   └── exportar_modelos.py # Exportação reproduzível para ONNX, NCNN e TensorRT
-├── Benchmark/
-│   ├── core.py             # API pública neutra de medição
-│   ├── benchmark.py        # CLI neutro para modelos configuráveis
-│   ├── benchmark_placas.py # Adaptador específico deste pipeline
-│   ├── benchmark.md
-│   └── benchmark_results/
-├── ACDSA/
-└── Notebooks/
+# Exportar para TensorRT FP16 (executar na NVIDIA Jetson alvo)
+python scripts/exportar_modelos.py --preset N-N-N-N --formatos engine --device 0
+
+# Preparar dados de calibração PTQ e exportar ONNX INT8 seletivo
+python scripts/preparar_calibracao_ptq.py --dry-run
+python scripts/exportar_modelos.py --preset N-N-N-N --formatos onnx --int8 --calibracao-dir Dataset/Quantizacao/calibracao --padronizar-nomes
 ```
 
-Os diretórios `Dataset/`, `runs/`, `crops_placas/` e `crops_debug/` podem ser ignorados pelo controle de versão conforme necessário.
+## Benchmark e Experimentos
 
-## Módulos principais
+A camada de benchmark é dividida entre o núcleo neutro ([Benchmark/core.py](Benchmark/core.py) e [Benchmark/benchmark.py](Benchmark/benchmark.py)) e o adaptador específico do projeto ([Benchmark/benchmark_placas.py](Benchmark/benchmark_placas.py)):
 
-- `pipeline.py`: coordena detecção, validação, crop, classificação e OCR.
-- `main.py`: interface interativa e avaliação das imagens de teste.
-- `Functions/cache_modelos.py`: reutiliza modelos carregados em memória.
-- `Functions/is_placa_dentro_do_carro.py`: valida a relação entre placa e veículo.
-- `Functions/crop_placa.py`: recorta a placa detectada.
-- `Functions/corrigir_perspectiva.py`: aplica correção condicional de perspectiva.
-- `Functions/melhorar_qualidade_placa.py`: melhora contraste e nitidez do crop.
-- `Functions/classificar_placa_por_cor.py`: classificação alternativa por HSV.
-- `Functions/ordenar_deteccoes_por_x.py`: ordena os caracteres visualmente.
-- `Functions/validar_placa_mercosul.py`: valida formatos e corrige confusões comuns.
-- `Functions/validar_placa_tolerancia.py`: análise auxiliar; não substitui a validação final.
-
-## Classificação Mercosul/antiga
-
-A classificação suporta duas estratégias:
-
-- **YOLO**: usa um modelo dedicado de classificação.
-- **HSV**: identifica características visuais da faixa azul das placas Mercosul.
-
-A opção por HSV pode utilizar fallback para o modelo YOLO quando a confiança visual não é suficiente.
-
-## Benchmark
-
-O benchmark está dividido em duas camadas:
-
-- `Benchmark/core.py`: API pública neutra para medição, warm-up, resumo e exportação.
-- `Benchmark/benchmark.py`: CLI neutro para executar modelos fornecidos por caminho.
-- `Benchmark/benchmark_placas.py`: adaptador específico das famílias e do pipeline de placas.
-
-Para executar o benchmark neutro:
-
-```powershell
+```bash
+# Benchmark neutro de modelos individuais
 python Benchmark/benchmark.py --model modelo-a=caminho/modelo.pt --images Dataset/Test/1.jpg Dataset/Test/2.jpg --warmup 3 --repetitions 10 --output Benchmark/benchmark_results
-```
 
-Para executar o benchmark específico das placas pelo adaptador integrado:
-
-```powershell
+# Benchmark integrado do pipeline pelo adaptador
 python Benchmark/benchmark.py --adapter Benchmark/benchmark_placas.py --images Dataset/Test/1.jpg Dataset/Test/2.jpg --warmup 3 --repetitions 10 --pipeline --output Benchmark/benchmark_results
 ```
 
-O adaptador específico também pode ser executado diretamente:
+Os estudos experimentais adicionais ficam em `Benchmark/experimentos/`, com saídas reproduzíveis (`.csv` e `metadados.json`) registradas em [Benchmark/resultados_experimentos/README.md](Benchmark/resultados_experimentos/README.md):
 
-```powershell
-python Benchmark/benchmark_placas.py --warmup 3 --pipeline --output Benchmark/benchmark_results
-```
+- `avaliar_resolucoes.py` → estudo OFAT de `imgsz` por etapa (`c4_01_resolucoes/`).
+- `avaliar_pareto.py` → mapeamento da Fronteira de Pareto entre escalas, modos HSV/YOLO e `imgsz` (`c4_02_pareto/`).
+- `avaliar_limiar_hsv.py` → varredura de sensibilidade do limiar $\tau_{\mathrm{HSV}}$ (`t6_04_limiar_hsv/` e `t6_04_limiar_hsv_nnnn/`).
+- `avaliar_quantizacao_calibracao.py` → avaliação PTQ ONNX FP32/FP16/INT8 seletivo e *per-channel* (`cx_01_calibracao_int8/` e `cx_01_calibracao_int8_nnnn/`).
+- `comparar_yolo26_ocr.py` → comparativo controlado de 6 braços frente ao `YOLO26-OCR` (`c5_03_yolo26_ocr/`).
 
-As opções principais do adaptador específico são:
+## Testes Automatizados (92 testes)
 
-- `--images`: lista de imagens usadas no benchmark.
-- `--warmup`: quantidade de execuções de aquecimento.
-- `--pipeline`: ativa a medição end-to-end.
-- `--output`: diretório de saída dos resultados.
+Os testes unitários não dependem dos pesos em `Models/` nem de GPU e validam `Functions/`, `pipeline.py`, `main.py`, scripts de exportação/PTQ, scripts experimentais e o núcleo de benchmark:
 
-Os resultados são escritos em `Benchmark/benchmark_results/`:
+```bash
+# Suíte principal (82 testes)
+python -m unittest discover -s tests -v
 
-- `raw_measurements.csv`: medições individuais.
-- `summary.csv`: média, desvio padrão, mínimo e máximo.
-- `summary.json`: protocolo e resultados consolidados.
-- `hsv_vs_yolo.csv`: comparação individual do classificador.
-- `pipeline_hsv_vs_yolo.csv`: comparação do pipeline completo.
-- `hsv_fallback_summary.csv`: distribuição do fallback HSV/YOLO.
-
-Um adaptador mínimo para reutilização em outro projeto está em `Benchmark/adapter_exemplo.py`. Ele demonstra a interface necessária sem acoplar o core aos nomes do pipeline de placas.
-
-Os testes da camada neutra podem ser executados com:
-
-```powershell
+# Suíte da camada neutra de benchmark (10 testes)
 python -m unittest Benchmark/tests/test_core.py -v
 ```
 
-## Avaliação funcional
+## Código LaTeX dos Artigos
 
-A avaliação usa os rótulos em `Dataset/dataset_rotulos.json` para comparar:
+O código-fonte LaTeX e as figuras do artigo do TCC02 encontram-se em `TCC02/ECO_artigo_TCC02/` (`access.tex`), e o material do artigo submetido à conferência ACDSA (junto aos scripts geradores de figuras em português) está em `ACDSA/`.
 
-- placa prevista com placa esperada;
-- padrão previsto com padrão esperado;
-- acertos e erros de OCR;
-- placas válidas e inválidas pelo regex;
-- casos com placa fora do carro;
-- erros gerais de detecção.
+## Artefatos Locais e Limitações
 
-A exportação em `resultados_pipeline_modelo.json` é opcional e não ocorre automaticamente durante a execução normal.
-
-## Exportação de modelos (ONNX, NCNN e TensorRT)
-
-Use [scripts/exportar_modelos.py](scripts/exportar_modelos.py) para exportar as 4 famílias do pipeline (`detection`, `classification`, `mercosur`, `renavam`) a partir de `Models/V26/`:
-
-```bash
-# Simular argumentos e validar compatibilidade end2end sem gerar artefatos
-python scripts/exportar_modelos.py --formatos onnx ncnn engine --dry-run
-
-# Exportar preset padrão M-N-M-M para ONNX (shape estático + simplify=True)
-python scripts/exportar_modelos.py --formatos onnx
-
-# Exportar para Raspberry Pi 5 (NCNN ARM NEON)
-python scripts/exportar_modelos.py --formatos ncnn
-
-# Exportar para NVIDIA Jetson Orin Nano (TensorRT FP16 — executar na própria Jetson)
-python scripts/exportar_modelos.py --formatos engine --device 0
-
-# Exportar com quantização INT8 PTQ (usando os conjuntos gerados em Dataset/Quantizacao/calibracao)
-python scripts/exportar_modelos.py --formatos onnx --int8 --calibracao-dir Dataset/Quantizacao/calibracao --padronizar-nomes
-
-# Precisão mista por família (ex.: detecção em INT8 + classificação/OCR em FP16 no TensorRT da Jetson)
-python scripts/exportar_modelos.py --formatos engine --calibracao-dir Dataset/Quantizacao/calibracao --precisao-por-familia detection=int8 classification=fp16 mercosur=fp16 renavam=fp16 --device 0
-```
-
-> **Compatibilidade do OCR YOLO26 e TensorRT:** os modelos `mercosur` e `renavam` são exportados por padrão com `end2end=False` e `nms=False`, preservando a semântica `end2end=False, iou=0.25` usada em `detectar_e_ler_caracteres()` no [pipeline.py](pipeline.py). A exportação `.engine` (FP16/INT8) exige GPU NVIDIA/CUDA local e deve ser executada diretamente na Jetson Orin Nano. Cada execução também gera um JSON com formato, tamanho em MiB, `imgsz`, precisão, inspeção ONNX e diagnóstico `end2end`.
-
-## Artefatos locais
-
-Dependendo da operação realizada, podem ser criados:
-
-- `crops_placas/`: recortes da placa.
-- `crops_debug/`: imagens intermediárias do pré-processamento.
-- `runs/`: saídas do YOLO.
-- `Benchmark/benchmark_results/`: resultados do benchmark.
-
-Esses arquivos são considerados resultados locais e não são necessários para o funcionamento do pipeline a partir do código-fonte.
-
-## Limitações
-
-- A qualidade do OCR depende do crop, da iluminação e da calibração dos modelos.
-- A classificação precisa distinguir layouts visualmente semelhantes.
-- O uso de regex valida estrutura, mas não garante que a placa exista ou pertença ao veículo.
-- Diferentes versões dos modelos podem produzir resultados incompatíveis sem reavaliação completa.
-- O desempenho varia conforme CPU, GPU, drivers CUDA e resolução das imagens.
+- Pastas locais como `Models/`, `runs/`, `crops_placas/`, `crops_debug/`, `Benchmark/benchmark_test_results/` e `Dataset/Quantizacao/` são geradas em tempo de execução e ignoradas no Git.
+- A qualidade do OCR depende da nitidez do recorte, da iluminação e da resolução de entrada; o uso de regex garante conformidade sintática brasileira (`LLLNLNN` / `LLLNNNN`), mas não substitui verificação semântica externa.
+- Pesos exportados para NCNN ou TensorRT exigem validação empírica de latência e acurácia diretamente no hardware embarcado alvo.

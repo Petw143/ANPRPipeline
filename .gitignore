@@ -108,3 +108,7 @@ Dataset/Quantização/
 *.out
 *.synctex.gz
 *.toc
+
+# Configurações locais de agente
+AGENTS.md
+.agents/
