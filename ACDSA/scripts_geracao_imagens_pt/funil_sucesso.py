@@ -118,18 +118,18 @@ for i, etapa in enumerate(etapas):
         ax.text(
             desloc_x, y_base + altura_nivel * 0.64, etapa["nome"],
             ha="center", va="center", color="#FFFFFF",
-            fontsize=13.0 if i == 4 else 13.8, fontweight="bold", zorder=5,
+            fontsize=13.5 if i == 4 else 14.8, fontweight="bold", zorder=5,
         )
         ax.text(
             desloc_x, y_base + altura_nivel * 0.28,
             f"N = {etapa['contagem']} ({pct_str}%)\n{etapa['detalhe']}",
             ha="center", va="center",
             color="#E2E8F0" if i == 0 else "#F8FAFC",
-            fontsize=11.0, linespacing=1.15, zorder=5,
+            fontsize=11.4 if i == 4 else 12.0, linespacing=1.15, zorder=5,
         )
     else:
-        fs_titulo = 12.6 if i == 2 else 13.0
-        fs_sub = 10.6 if i == 3 else 11.2
+        fs_titulo = 13.6 if i in (2, 3) else 14.0
+        fs_sub = 11.4 if i == 3 else (11.8 if i == 2 else 12.0)
         ax.text(
             desloc_x, y_base + altura_nivel * 0.64, etapa["nome"],
             ha="center", va="center", color="#FFFFFF",
@@ -182,11 +182,11 @@ for item in itens_perda:
     ax.text(
         x_inicio_caixa + (largura_caixa / 2.0), y_meio, item["texto"],
         ha="center", va="center", color="#334155",
-        fontsize=11.0, fontweight="bold", linespacing=1.08, zorder=5,
+        fontsize=12.2, fontweight="bold", linespacing=1.12, zorder=5,
     )
 
-ax.set_xlim(-6.0, 8.2)
-ax.set_ylim(-0.2, total_etapas * (altura_nivel + espaco) + 0.2)
+ax.set_xlim(-5.62, 7.92)
+ax.set_ylim(-0.06, total_etapas * (altura_nivel + espaco) + 0.04)
 ax.axis("off")
 
 parser = argparse.ArgumentParser(
@@ -205,8 +205,8 @@ caminho_png = args.output_dir / "funil_resultados_pipeline_pt.png"
 caminho_pdf = args.output_dir / "funil_resultados_pipeline_pt.pdf"
 
 plt.tight_layout()
-plt.savefig(caminho_png, format="png", dpi=300, facecolor="#ffffff", edgecolor="none", bbox_inches="tight")
-plt.savefig(caminho_pdf, format="pdf", dpi=300, facecolor="#ffffff", edgecolor="none", bbox_inches="tight")
+plt.savefig(caminho_png, format="png", dpi=300, facecolor="#ffffff", edgecolor="none", bbox_inches="tight", pad_inches=0.03)
+plt.savefig(caminho_pdf, format="pdf", dpi=300, facecolor="#ffffff", edgecolor="none", bbox_inches="tight", pad_inches=0.03)
 plt.close(fig)
 
 print(f"Gerado: {caminho_png} e {caminho_pdf}")
