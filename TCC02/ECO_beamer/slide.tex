@@ -233,6 +233,87 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
     % =========================================================
     % SEÇÃO 3 — RESULTADOS E DISCUSSÃO (B9-05/B9-06: S08–S12)
     % =========================================================
+    \section{Resultados e Discussão}
+
+    % --- S08: Desempenho Ponta a Ponta e Diagnóstico do Gargalo (6:30 - 7:40) ---
+    \begin{frame}{Desempenho ponta a ponta e gargalo de OCR}
+        \vspace{-0.15cm}
+        \begin{columns}[c,onlytextwidth]
+            \column{0.55\textwidth}
+            \centering
+            \includegraphics[width=\textwidth,height=5.20cm,keepaspectratio]{funil_resultados_pipeline_pt.pdf}
+
+            \column{0.42\textwidth}
+            \begin{block}{\scriptsize O que funcionou bem}
+                \scriptsize
+                \begin{itemize}\setlength{\itemsep}{3pt}
+                    \item \ctextbf{99,42\%} detecção (\texttt{171/172}, \texttt{0} falsas associações).
+                    \item \ctextbf{95,91\%} classificação e \ctextbf{94,8\%} precisão pós-Regex (\texttt{110/116}).
+                    \item \ctextbf{78,9\%--87,3\%} de acerto exato em Mercosul.
+                \end{itemize}
+            \end{block}
+            \vspace{0.10cm}
+            \begin{block}{\scriptsize Gargalo: \texttt{RENAVAM\_Chars} (40,0\%--54,0\%)}
+                \scriptsize
+                \begin{itemize}\setlength{\itemsep}{3pt}
+                    \item Estiramento \texttt{640$\times$640} deformando a razão \texttt{3:1}.
+                    \item Vocabulário de \texttt{34} classes (sem \texttt{I}/\texttt{O}) e menos placas degradadas no treino.
+                \end{itemize}
+            \end{block}
+        \end{columns}
+    \end{frame}
+
+    % --- S09: Heurística HSV Corta 80% da Latência da Etapa 2 (7:40 - 8:40) ---
+    \begin{frame}{Heurística HSV corta 80\% da latência}
+        \vspace{-0.20cm}
+        \begin{center}
+            \includegraphics[width=0.96\textwidth,height=3.70cm,keepaspectratio]{curva_limiar_hsv_pt.pdf}
+        \end{center}
+        \vspace{-0.04cm}
+        \begin{columns}[T,onlytextwidth]
+            \column{0.315\textwidth}
+            \kpicard[maincolor]{95,91\%}{Acurácia em $\tau_{\mathrm{HSV}}=0{,}85$\\(iguala YOLO puro)}
+
+            \column{0.315\textwidth}
+            \kpicard[okgreen]{81,87\%}{Resolvidos sem rede neural\\(\texttt{140/171} placas)}
+
+            \column{0.315\textwidth}
+            \kpicard[maincolor]{$-$80,21\%}{Latência na Etapa 2\\($14{,}20 \to 2{,}81\text{ ms}$)}
+        \end{columns}
+        \vspace{0.05cm}
+        \begin{center}
+            \scriptsize\textcolor{mutedgray}{Varredura \emph{a posteriori} com platô estável: $[0{,}85;\,0{,}95]$ sustenta $95{,}91\%$; $0{,}80$ vs.\ $0{,}85$ difere em $1$ placa.}
+        \end{center}
+    \end{frame}
+
+    % --- S10: Escala Compacta N-N-N-N Domina a Fronteira de Pareto (8:40 - 9:55) ---
+    \begin{frame}{Escala \texttt{N-N-N-N} domina a Fronteira de Pareto}
+        \vspace{-0.18cm}
+        \begin{columns}[c,onlytextwidth]
+            \column{0.56\textwidth}
+            \centering
+            \includegraphics[width=\textwidth,height=5.05cm,keepaspectratio]{fronteira_pareto_pt.pdf}
+
+            \column{0.41\textwidth}
+            \begin{block}{\scriptsize Ablação \texttt{imgsz} (OFAT)}
+                \scriptsize
+                \begin{itemize}\setlength{\itemsep}{2pt}
+                    \item \texttt{cls = 224 px}: \ctextbf{$-$51\% FLOPs} (\texttt{98,2\%}).
+                    \item \texttt{OCR = 416 px}: mantém Mercosul (\texttt{85,9\%}), derruba RENAVAM (\texttt{33,0\%}) $\to$ frotas mistas exigem \texttt{640 px}.
+                \end{itemize}
+            \end{block}
+            \vspace{0.06cm}
+            \begin{block}{\scriptsize Pareto (24 configs $\times$ 172 imgs)}
+                \scriptsize
+                \begin{itemize}\setlength{\itemsep}{2pt}
+                    \item \texttt{N-N-N-N}: 3 de 4 pontos não dominados (\ctextbf{18,61 MiB}, \texttt{6,95$\times$} menor).
+                    \item \ctextbf{63,95\%} vs.\ \texttt{58,72\%} (\texttt{M-N-M-M}): equivalência (McNemar $p=0{,}200$) com \ctextbf{5,21$\times$ menos latência} (\texttt{99,72 ms} / \texttt{10,03 FPS}).
+                \end{itemize}
+            \end{block}
+        \end{columns}
+    \end{frame}
+
+    % (B9-06: S11–S12)
 
     % =========================================================
     % SEÇÃO 4 — IMPLANTAÇÃO E CONCLUSÕES (B9-07: S13–S14)
