@@ -58,7 +58,7 @@ etapas = [
         "nome": "Sucesso Estrito Ponta a Ponta",
         "contagem": 110,
         "pct_total": 64.0,
-        "detalhe": "94,8% entre aceitas (acerto exato)",
+        "detalhe": "94,8% de precisão pós-Regex (110/116)",
     },
 ]
 
@@ -146,7 +146,7 @@ itens_perda = [
     {"etapa": 1, "texto": "-1 Detecção perdida\n(0,6%)"},
     {"etapa": 2, "texto": "-7 Erros de classificação\n(4,1%)"},
     {"etapa": 3, "texto": "-55 Rejeições sintáticas\n(sobre 171 detectadas)"},
-    {"etapa": 4, "texto": "-6 Erros de reconhecimento\nentre aceitas"},
+    {"etapa": 4, "texto": "-6 Leituras erradas\naprovadas pelo Regex"},
 ]
 
 largura_caixa = 4.25
