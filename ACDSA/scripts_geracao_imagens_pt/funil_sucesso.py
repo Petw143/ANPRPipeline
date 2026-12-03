@@ -46,19 +46,19 @@ etapas = [
         "nome": "Classificação do Padrão de Placa",
         "contagem": 164,
         "pct_total": 95.3,
-        "detalhe": "95,9% acurácia condicional",
+        "detalhe": "95,9% das 171 detectadas",
     },
     {
         "nome": "Validação Sintática por Regex",
         "contagem": 116,
         "pct_total": 67.4,
-        "detalhe": "67,8% conformidade\n(sobre 171 detectadas)",
+        "detalhe": "116 de 171 detectadas",
     },
     {
         "nome": "Sucesso Estrito Ponta a Ponta",
         "contagem": 110,
         "pct_total": 64.0,
-        "detalhe": "94,8% de precisão pós-Regex (110/116)",
+        "detalhe": "110/116 aprovadas (94,8% pós-Regex)",
     },
 ]
 
