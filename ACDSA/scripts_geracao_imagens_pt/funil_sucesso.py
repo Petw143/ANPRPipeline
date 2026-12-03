@@ -38,27 +38,27 @@ etapas = [
     },
     {
         "nome": "Detecção de Veículo e Placa",
-        "contagem": 170,
-        "pct_total": 98.8,
+        "contagem": 171,
+        "pct_total": 99.4,
         "detalhe": "Detecções válidas veículo–placa",
     },
     {
         "nome": "Classificação do Padrão de Placa",
-        "contagem": 165,
-        "pct_total": 95.9,
-        "detalhe": "97,1% acurácia condicional",
+        "contagem": 164,
+        "pct_total": 95.3,
+        "detalhe": "95,9% acurácia condicional",
     },
     {
         "nome": "Validação Sintática por Regex",
-        "contagem": 124,
-        "pct_total": 72.1,
-        "detalhe": "72,9% conformidade\n(incl. 9 placas recuperadas)",
+        "contagem": 116,
+        "pct_total": 67.4,
+        "detalhe": "67,8% conformidade\n(sobre 171 detectadas)",
     },
     {
         "nome": "Sucesso Estrito Ponta a Ponta",
         "contagem": 110,
         "pct_total": 64.0,
-        "detalhe": "88,7% entre aceitas (acerto exato)",
+        "detalhe": "94,8% entre aceitas (acerto exato)",
     },
 ]
 
@@ -143,10 +143,10 @@ for i, etapa in enumerate(etapas):
         )
 
 itens_perda = [
-    {"etapa": 1, "texto": "-2 Detecções perdidas\n(1,2%)"},
-    {"etapa": 2, "texto": "-5 Erros de classificação\n(2,9%)"},
-    {"etapa": 3, "texto": "-46 Erros sintáticos\nirrecuperáveis"},
-    {"etapa": 4, "texto": "-14 Erros de reconhecimento\nde caracteres"},
+    {"etapa": 1, "texto": "-1 Detecção perdida\n(0,6%)"},
+    {"etapa": 2, "texto": "-7 Erros de classificação\n(4,1%)"},
+    {"etapa": 3, "texto": "-55 Rejeições sintáticas\n(sobre 171 detectadas)"},
+    {"etapa": 4, "texto": "-6 Erros de reconhecimento\nentre aceitas"},
 ]
 
 largura_caixa = 4.25

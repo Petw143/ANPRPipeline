@@ -1,0 +1,65 @@
+{
+  "experimento_id": "t6_04_limiar_hsv",
+  "script_origem": "Benchmark/experimentos/avaliar_limiar_hsv.py",
+  "objetivo": "Determinar empiricamente o ponto ótimo do limiar de confiança do classificador heurístico no espaço HSV (limiar_confianca_cor) sobre as 172 imagens isoladas de Dataset/Test/, atendendo à recomendação da banca do TCC01.",
+  "justificativa_cientifica": "Na arquitetura híbrida do pipeline, limiares muito baixos enviam amostras ambíguas diretamente ao OCR errado sem acionar o fallback neural, enquanto limiares próximos de 1,0 reduzem o ganho computacional da etapa HSV ao acionar o YOLO26-N quase sempre.",
+  "metodologia": "Execução única por imagem da Etapa 1 (detecção, validação espacial, retificação e melhorias condicionais) sem I/O de disco, medição pareada da Etapa 2 via HSV (classificar_placa_por_cor) e via YOLO26-N (classificar_tipo_placa, imgsz=320), e avaliação exata dos ramos de OCR resultantes para simular fielmente a regra if conf_cor >= limiar em toda a grade de limiares [0,00..1,01].",
+  "execucao": {
+    "data_hora": "2026-12-03T01:13:06-03:00",
+    "data": "2026-12-03",
+    "hora": "01:13:06",
+    "duracao_execucao_s": 22.81
+  },
+  "ambiente": {
+    "sistema_operacional": "Linux-7.2.15-300.fc45.x86_64-x86_64-with-glibc2.44",
+    "python_versao": "3.10.22",
+    "torch_versao": "2.14.1+cpu",
+    "ultralytics_versao": "8.4.225",
+    "cpu_modelo": "AMD Ryzen 5 PRO 4650U with Radeon Graphics",
+    "cpu_nucleos_logicos": 12,
+    "gpu_disponivel": false,
+    "gpu_nome": "CPU (sem GPU CUDA)",
+    "hardware_resumo": "CPU: AMD Ryzen 5 PRO 4650U with Radeon Graphics",
+    "git_commit": "e8105fd"
+  },
+  "parametros": {
+    "preset": "N-N-N-N",
+    "formato": "pt",
+    "device": "cpu",
+    "imgsz_deteccao": 640,
+    "imgsz_classificacao": 320,
+    "imgsz_ocr": 640,
+    "limiares": [
+      0.0,
+      0.3,
+      0.5,
+      0.55,
+      0.6,
+      0.65,
+      0.7,
+      0.75,
+      0.8,
+      0.85,
+      0.9,
+      0.95,
+      1.01
+    ],
+    "telemetria": {
+      "backend": "thermal_sysfs",
+      "ativo": true,
+      "intervalo_s": 1.0,
+      "amostras": 23,
+      "temp_media_c": 71.17,
+      "temp_max_c": 78.0,
+      "potencia_media_w": null,
+      "potencia_max_w": null,
+      "gpu_uso_medio_pct": null,
+      "throttled_detectado": null
+    }
+  },
+  "origem_dados": {
+    "dataset_dir": "Dataset/Test",
+    "rotulos": "Dataset/dataset_rotulos.json",
+    "total_imagens": 172
+  }
+}
