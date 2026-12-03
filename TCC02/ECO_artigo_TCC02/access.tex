@@ -223,11 +223,11 @@ Apenas pares com $S_{\mathrm{final}} \geq \tau$ (para $\tau = 0,35$) avançam no
 
 \subsection{Recorte Seguro, Correção Condicional de Perspectiva e \emph{Upscaling} Controlado}
 \label{subsec:perspectiva}
-Após a associação espacial, o recorte da placa recebe \emph{clamping} numérico para os limites $[0, W_{\mathrm{img}}] \times [0, H_{\mathrm{img}}]$ da imagem original, e caixas degeneradas ou invertidas são descartadas antes das operações matriciais em OpenCV. Uma retificação geométrica condicional em duas fases evita deformações desnecessárias em placas já alinhadas. Na primeira fase, a detecção de bordas de Canny e a transformada probabilística de Hough (\texttt{HoughLinesP}) estimam a inclinação média $\theta$ e encerram a etapa sem homografia quando $|\theta| \leq 3,0^\circ$. Quando $|\theta| > 3,0^\circ$, a segunda fase aplica limiarização adaptativa gaussiana e morfologia para aproximar um quadrilátero cujos vértices são ordenados por quadrante antes da projeção por homografia (\texttt{warpPerspective}). Se o polígono falhar, recorre-se ao retângulo de área mínima (\texttt{minAreaRect}) ou retorna-se ao recorte original, conforme a Fig.~\ref{fig:fluxograma_perspectiva}.
+Após a associação espacial, o recorte da placa recebe \emph{clamping} numérico para os limites $[0, W_{\mathrm{img}}] \times [0, H_{\mathrm{img}}]$ da imagem original, e caixas degeneradas ou invertidas são descartadas antes das operações matriciais em OpenCV. Uma retificação geométrica condicional em duas fases evita deformações desnecessárias em placas já alinhadas. Na primeira fase, a detecção de bordas de Canny e a transformada probabilística de Hough (\texttt{HoughLinesP}) estimam a inclinação média $\theta$ e encerram a etapa sem homografia quando $|\theta| \leq 3,0^\circ$. Quando $|\theta| > 3,0^\circ$, a segunda fase exige densidade mínima de bordas ($0,5\%$) e aplica limiarização adaptativa gaussiana, morfologia e filtragem de área do maior contorno ($5\%$ a $99,7\%$ do recorte). Sem contorno válido, o fluxo retorna ao recorte original; havendo contorno válido, aplica-se homografia (\texttt{warpPerspective}) sobre o quadrilátero aproximado ou, na ausência de quatro vértices, sobre o retângulo rotacionado de área mínima (\texttt{minAreaRect}), conforme a Fig.~\ref{fig:fluxograma_perspectiva}.
 
 \begin{figure}[!t]
     \centering
-    \includegraphics[width=0.80\columnwidth]{fluxograma_correcao_perspectiva_pt.pdf}
+    \includegraphics[width=0.75\columnwidth]{fluxograma_correcao_perspectiva_pt.pdf}
     \caption{Fluxograma da etapa de correção condicional de perspectiva em duas fases com retorno seguro ao recorte original.}
     \label{fig:fluxograma_perspectiva}
 \end{figure}
@@ -584,7 +584,7 @@ A Fig.~\ref{fig:fronteira_pareto} e a Tabela~\ref{tab:pareto_cpu} projetam a gra
 
 \begin{figure*}[!t]
     \centering
-    \includegraphics[width=0.84\textwidth]{fronteira_pareto_pt.pdf}
+    \includegraphics[width=0.78\textwidth]{fronteira_pareto_pt.pdf}
     \caption{Fronteira de Pareto empírica em bancada CPU ($24$ configurações $\times$ $172$ imagens) relacionando latência média ponta a ponta ($\text{ms}$) e acurácia estrita (\%). Todos os quatro pontos não dominados pertencem à família compacta \texttt{N-N-N-N} ($18,61\text{ MiB}$), que supera a referência \texttt{M-N-M-M} ($129,31\text{ MiB}$) em velocidade, espaço em disco e equivalência de acurácia.}
     \label{fig:fronteira_pareto}
 \end{figure*}
@@ -684,7 +684,7 @@ Os seis braços da Subseção~\ref{subsec:otimizacoes} executaram sequencialment
 
 \begin{figure*}[!t]
     \centering
-    \includegraphics[width=0.88\textwidth]{comparativo_yolo26_ocr_pt.pdf}
+    \includegraphics[width=0.84\textwidth]{comparativo_yolo26_ocr_pt.pdf}
     \caption{Comparativo experimental controlado de seis braços entre o pipeline modular (\texttt{M-N-M-M} e embarcado \texttt{N-N-N-N + HSV}) e a abordagem \texttt{YOLO26-OCR} em versões \emph{zero-shot} e \emph{fine-tuned} ($172$ imagens em CPU): (a) acurácia estrita ponta a ponta global, Mercosul e RENAVAM (\%); (b) latência média ($\text{ms}$), taxa de quadros ($\text{FPS}$), tamanho dos pesos em disco ($\text{MiB}$) e CER.}
     \label{fig:comparativo_yolo26_ocr}
 \end{figure*}
@@ -728,9 +728,9 @@ $99,42\%$ ($171$) & $\mathbf{79,07\%}$ & $\mathbf{154}$ ($\mathbf{89,53\%}$, $\m
 }
 \end{table*}
 
-O maior acerto global coube ao \textbf{\texttt{YOLO26-OCR} \emph{Fine-Tuned} (\emph{Crop})} com $154/172$ placas corretas ($89,53\%$, dos quais $92,96\%$ em Mercosul, $88,00\%$ em RENAVAM, $\mathrm{CER} = 0,0328$ e posicional de $96,05\%$), pois acoplou a detecção e a retificação condicional deste trabalho ao detector OBB ajustado (\texttt{yolo26\_text\_ft\_best.pt}) e à validação por Regex ($+18$ resgates; $97,08\%$ válidas). Frente ao \emph{zero-shot} no recorte ($61,63\%$, onde $40/172$ recortes ficaram sem região textual), o \emph{fine-tuning} OBB somou $+27,90\text{ p.p.}$ e reduziu o CER em $8,7\times$. Em cena inteira (\emph{Full}), o \emph{zero-shot} ($80,81\%$) sofreu falsos positivos em letreiros e emblemas (a ponto de converter ``\texttt{PEUGEOT}'' em ``\texttt{PEU6E07}''), com $p_{95} = 1113,17\text{ ms}$ ($p_{99} = 1371,56\text{ ms}$). O \emph{fine-tuning} suprimiu esses desvios e cortou a latência média pela metade ($205,98\text{ ms}$, $p_{95}$ reduzido $4,0\times$ para $275,59\text{ ms}$, $\mathrm{CER} = 0,0552$), mas atingiu $76,16\%$ ($-4,65\text{ p.p.}$) por não haver retificação em placas pequenas.
+O maior acerto global coube ao \textbf{\texttt{YOLO26-OCR} \emph{Fine-Tuned} (\emph{Crop})} com $154/172$ placas corretas ($89,53\%$, dos quais $92,96\%$ em Mercosul, $88,00\%$ em RENAVAM, $\mathrm{CER} = 0,0328$ e posicional de $96,05\%$), pois acoplou a detecção e a retificação condicional deste trabalho ao pipeline \texttt{YOLO26-OCR} ajustado (\texttt{yolo26\_text\_ft\_best.pt} $+$ \texttt{PP-OCRv6}) e à validação por Regex ($+18$ resgates; $97,08\%$ válidas). Frente ao \emph{zero-shot} no recorte ($61,63\%$, onde $40/172$ recortes ficaram sem região textual), o \emph{fine-tuning} OBB somou $+27,90\text{ p.p.}$ e reduziu o CER em $8,7\times$. Em cena inteira (\emph{Full}), o \emph{zero-shot} ($80,81\%$) sofreu falsos positivos em letreiros e emblemas (a ponto de converter ``\texttt{PEUGEOT}'' em ``\texttt{PEU6E07}''), com $p_{95} = 1113,17\text{ ms}$ ($p_{99} = 1371,56\text{ ms}$). O \emph{fine-tuning} suprimiu esses desvios e cortou a latência média pela metade ($205,98\text{ ms}$, $p_{95}$ reduzido $4,0\times$ para $275,59\text{ ms}$, $\mathrm{CER} = 0,0552$), mas atingiu $76,16\%$ ($-4,65\text{ p.p.}$) por não haver retificação em placas pequenas.
 
-Em eficiência embarcada, o \textbf{Pipeline Embarcado (\texttt{N-N-N-N} $+$ HSV)} lidera com $93,90\text{ ms}$ ($10,65\text{ FPS}$, $p_{95} = 132,67\text{ ms}$, $18,61\text{ MiB}$). Essa configuração é $2,45\times$ mais rápida na média, $2,15\times$ no $p_{95}$ e $4,50\times$ menor em disco que o melhor braço com \texttt{YOLO26-OCR}. O pipeline modular também roda nativamente em Python~$3.10$, ONNX Runtime, TensorRT e NCNN, ao passo que o reconhecedor \texttt{PP-OCRv6} ($73,1\text{ MiB}$) daquele pipeline exige Python~$\geq 3.11$ com \texttt{onnxruntime} $\geq 1.26.0$ e não suporta NCNN.
+Em eficiência embarcada, o \textbf{Pipeline Embarcado (\texttt{N-N-N-N} $+$ HSV)} lidera com $93,90\text{ ms}$ ($10,65\text{ FPS}$, $p_{95} = 132,67\text{ ms}$, $18,61\text{ MiB}$). Essa configuração é $2,45\times$ mais rápida na média, $2,15\times$ no $p_{95}$ e $4,50\times$ menor em disco que o melhor braço com \texttt{YOLO26-OCR}. O pipeline modular também roda nativamente em Python~$3.10$, ONNX Runtime, TensorRT e NCNN, ao passo que o reconhecedor \texttt{PP-OCRv6} ($73,1\text{ MiB}$) do \texttt{YOLO26-OCR} exige Python~$\geq 3.11$ com \texttt{onnxruntime} $\geq 1.26.0$ e não suporta NCNN.
 
 \subsection{Recomendações de Implantação Embarcada, Limitações e Trabalhos Futuros}
 \label{subsec:recomendacoes}
