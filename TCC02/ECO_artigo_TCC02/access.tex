@@ -159,7 +159,7 @@ No Brasil, a coexistência de dois padrões oficiais amplia a complexidade da le
 \textbf{Quantização (PTQ)} \\
 \midrule
 Fakhrurroja \emph{et al.} \cite{fakhrurroja_key} &
-NR & NR & Não & OCR generalista (Pytesseract) & Não & Não \\
+NR & NR & Não & OCR generalista (Tesseract) & Não & Não \\
 Shi e Zhao \cite{shi_zhao_key} &
 NR & Implícita (aprendida) & Não & GRU--CTC especializado & Decodificação sequencial & Não \\
 Sufiun \emph{et al.} \cite{sufiun2023} &
@@ -302,7 +302,7 @@ Para operar em dispositivos embarcados com memória restrita, o estágio adota q
 
 A reconstrução e a validação da placa ocorrem em três passos sequenciais a partir dos caracteres detectados. Primeiro, os símbolos são ordenados da esquerda para a direita pela coordenada horizontal, com agrupamento em duas linhas caso a dispersão vertical exceda o limite proporcional à altura mediana dos glifos. Segundo, a sequência bruta ordenada é confrontada posição a posição com a máscara estrutural do padrão atribuído (\texttt{LLLNNNN} no RENAVAM ou \texttt{LLLNLNN} no Mercosul, em que \texttt{L} exige letra e \texttt{N} exige dígito). Sempre que uma posição recebe um caractere do tipo incompatível com a máscara, aplica-se uma tabela determinística de trocas visuais entre pares morfologicamente ambíguos ($0 \leftrightarrow \mathrm{O}$, $1 \leftrightarrow \mathrm{I}$, $2 \leftrightarrow \mathrm{Z}$, $4 \leftrightarrow \mathrm{A}$, $5 \leftrightarrow \mathrm{S}$, $6 \leftrightarrow \mathrm{G}$, $7 \leftrightarrow \mathrm{T}$ e $8 \leftrightarrow \mathrm{B}$); por exemplo, na Fig.~\ref{fig:exemplo_regex}, a letra \texttt{I} detectada na sexta posição (reservada a dígitos no Mercosul) é automaticamente corrigida para \texttt{1}. Terceiro, a cadeia corrigida é submetida à validação sintática por expressões regulares, que verificam se o resultado possui exatamente sete caracteres aderentes à sequência de letras e dígitos exigida pelo padrão, aceitando a leitura apenas quando integralmente conforme e sinalizando invalidez caso contrário.
 
-Durante o desenvolvimento, mantiveram-se desativadas na avaliação final opções de conversão para escala de cinza e binarização adaptativa (pois inviabilizariam a heurística cromática HSV), bem como rotinas auxiliares de inspeção diagnóstica que não alteram a saída em produção.
+Ao longo de todo o fluxo, preservam-se os canais de cor do recorte sem conversão para escala de cinza nem binarização adaptativa, evitando suprimir a informação cromática exigida pela etapa HSV.
 
 \begin{figure}[!t]
     \centering
@@ -390,7 +390,7 @@ O ajuste fino das cinco escalas arquiteturais (Nano a Extra Large) a partir de p
 Detecção veículo/placa &
 $500$ ($250$)$^{\mathrm{a}}$ & $16$ & $640 \times 640$ & Desfoque $\leq 2\text{ px}$, exposição $\pm 10\%$ & Mosaico, HSV, translação, escala, apagamento, espelhamento \\
 Classificação de padrão &
-$200$ ($50$) & $32$ & $320 \times 320$ & Brilho $\pm 15\%$ (revisão PTQ) & Mosaico, HSV, escala, apagamento, aumento automático \\
+$200$ ($50$) & $32$ & $320 \times 320$ & Brilho $\pm 15\%$ (versão expandida v4) & Mosaico, HSV, escala, apagamento, aumento automático \\
 OCR Mercosul ($750$ treino) &
 $350$ ($100$) & $16$ & $640 \times 640$ & --- & Mosaico, HSV, translação, escala, apagamento, espelhamento \\
 OCR RENAVAM ($1.222$ treino) &
