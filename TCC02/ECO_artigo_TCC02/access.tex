@@ -1,4 +1,5 @@
 \documentclass{ieeeaccess}
+\usepackage[brazilian,shorthands=off]{babel}
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{algorithmic}
@@ -9,6 +10,11 @@
 \usepackage{multirow}
 \usepackage{url}
 
+\addto\captionsbrazilian{%
+    \renewcommand{\tablename}{TABELA}%
+    \renewcommand{\figurename}{FIGURA}%
+    \renewcommand{\refname}{REFERÊNCIAS}%
+}
 \renewcommand{\tablename}{TABELA}
 \renewcommand{\thetable}{\Roman{table}}
 \renewcommand{\figurename}{FIGURA}
