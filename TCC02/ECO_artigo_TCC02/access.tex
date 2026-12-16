@@ -290,18 +290,18 @@ $p_{\mathrm{azul}} < 0,5\%$ & RENAVAM & $0,70$--$0,90$ & Direto se $C_{\mathrm{H
 
 \subsection{OCR Especializado, Execução em Memória e Validação Gramatical}
 \label{subsec:ocr_regex}
-De acordo com o padrão classificado, o recorte pré-processado segue para o detector especialista correspondente (\texttt{mercosur} para placas Mercosul ou \texttt{renavam} para placas RENAVAM) para impedir interferência entre tipografias distintas. Devido à proximidade entre símbolos e à ocorrência de dígitos repetidos, os detectores de OCR operam com supressão de não-máximos (NMS, do inglês \emph{Non-Maximum Suppression}) desacoplada (\texttt{end2end=False}) e limiar de interseção sobre união (IoU, do inglês \emph{Intersection over Union}) reduzido para $0,25$.
+De acordo com o padrão classificado, o recorte pré-processado segue para o detector de caracteres especialista correspondente (Mercosul ou RENAVAM), evitando interferência entre tipografias distintas. Devido à proximidade entre símbolos e à ocorrência de dígitos repetidos, os reconhecedores operam com a supressão interna desativada para permitir aplicar a supressão de não-máximos (NMS, do inglês \emph{Non-Maximum Suppression}) com limiar de interseção sobre união (IoU, razão entre a área de interseção e a área de união das caixas) reduzido para $0,25$, preservando caracteres vizinhos.
 
-Para operar em dispositivos embarcados com memória restrita, o estágio adota quatro recursos de engenharia além da rede neural. Os modelos ficam em um \emph{cache} unificado indexado por \texttt{(caminho\_absoluto, tarefa)} para os formatos \texttt{.pt}, \texttt{.onnx}, \texttt{.engine} e diretórios \texttt{\_ncnn\_model}, e o \emph{lazy loading} carrega apenas o reconhecedor correspondente ao padrão detectado em cada quadro. Os tensores de caixas delimitadoras são ordenados diretamente na memória sem conversão intermediária para JSON, e o modo embarcado \emph{zero-I/O} suprime gravações temporárias em disco durante a inferência contínua.
+Para operar em dispositivos embarcados com memória restrita, o estágio adota quatro recursos de engenharia além da rede neural. Os pesos ficam em um \emph{cache} unificado em memória compatível com diferentes formatos de execução (como PyTorch, ONNX, TensorRT e NCNN), e o carregamento sob demanda mantém ativo apenas o reconhecedor correspondente ao padrão detectado em cada quadro. Além disso, as coordenadas das detecções são ordenadas diretamente em memória sem conversões intermediárias, e a execução suprime gravações temporárias em disco durante a inferência contínua.
 
-Na montagem da sequência alfanumérica, os caracteres são ordenados da esquerda para a direita pela coordenada $x_1$, com agrupamento vertical para placas de duas linhas quando a dispersão excede $\max(14\text{ px}; 0,8\, h_{\mathrm{mediana}})$. A cadeia bruta ordenada (\texttt{placa\_bruta}) passa pela correção posicional orientada pela máscara do padrão e recebe as trocas visuais $0 \leftrightarrow \mathrm{O}$, $1 \leftrightarrow \mathrm{I}$, $2 \leftrightarrow \mathrm{Z}$, $4 \leftrightarrow \mathrm{A}$, $5 \leftrightarrow \mathrm{S}$, $6 \leftrightarrow \mathrm{G}$, $7 \leftrightarrow \mathrm{T}$ e $8 \leftrightarrow \mathrm{B}$ quando uma posição exige letra ou dígito. As expressões regulares \texttt{\string^[A-Z]\{3\}\textbackslash d[A-Z]\textbackslash d\{2\}\$} (Mercosul) e \texttt{\string^[A-Z]\{3\}\textbackslash d\{4\}\$} (RENAVAM) verificam o formato final e retornam a cadeia validada e o indicador booleano \texttt{valida}, conforme ilustrado na Fig.~\ref{fig:exemplo_regex}.
+A reconstrução e a validação da placa ocorrem em três passos sequenciais a partir dos caracteres detectados. Primeiro, os símbolos são ordenados da esquerda para a direita pela coordenada horizontal, com agrupamento em duas linhas caso a dispersão vertical exceda o limite proporcional à altura mediana dos glifos. Segundo, a sequência bruta ordenada é confrontada posição a posição com a máscara estrutural do padrão atribuído (\texttt{LLLNNNN} no RENAVAM ou \texttt{LLLNLNN} no Mercosul, em que \texttt{L} exige letra e \texttt{N} exige dígito). Sempre que uma posição recebe um caractere do tipo incompatível com a máscara, aplica-se uma tabela determinística de trocas visuais entre pares morfologicamente ambíguos ($0 \leftrightarrow \mathrm{O}$, $1 \leftrightarrow \mathrm{I}$, $2 \leftrightarrow \mathrm{Z}$, $4 \leftrightarrow \mathrm{A}$, $5 \leftrightarrow \mathrm{S}$, $6 \leftrightarrow \mathrm{G}$, $7 \leftrightarrow \mathrm{T}$ e $8 \leftrightarrow \mathrm{B}$); por exemplo, na Fig.~\ref{fig:exemplo_regex}, a letra \texttt{I} detectada na sexta posição (reservada a dígitos no Mercosul) é automaticamente corrigida para \texttt{1}. Terceiro, a cadeia corrigida é submetida à validação sintática por expressões regulares, que verificam se o resultado possui exatamente sete caracteres aderentes à sequência de letras e dígitos exigida pelo padrão, aceitando a leitura apenas quando integralmente conforme e sinalizando invalidez caso contrário.
 
-Ao longo do desenvolvimento iterativo, o código incorporou recursos auxiliares mantidos desativados ou restritos à depuração na avaliação final. Incluem-se opções de conversão para escala de cinza e binarização adaptativa (projetadas para uniformizar categorias coloridas e iluminação, mas desativadas porque os modelos usam entradas coloridas e a remoção de cor inviabilizaria a heurística HSV), o agrupamento vertical para duas linhas já descrito (sem uso no conjunto de teste de linha única), e rotinas de inspeção visual de recortes e validação com tolerância empregadas apenas no diagnóstico de trocas de caracteres, sem alterar a saída em produção.
+Durante o desenvolvimento, mantiveram-se desativadas na avaliação final opções de conversão para escala de cinza e binarização adaptativa (pois inviabilizariam a heurística cromática HSV), bem como rotinas auxiliares de inspeção diagnóstica que não alteram a saída em produção.
 
 \begin{figure}[!t]
     \centering
     \includegraphics[width=0.88\columnwidth]{exemplo_regex_ieee_pt.pdf}
-    \caption{Ilustração das etapas de ordenação espacial, correção posicional orientada por máscara alfanumérica e validação gramatical por expressão regular em uma placa Mercosul.}
+    \caption{Etapas de ordenação espacial, correção posicional por máscara e validação gramatical em uma placa Mercosul.}
     \label{fig:exemplo_regex}
 \end{figure}
 
@@ -325,55 +325,87 @@ O sistema apoia-se em cinco conjuntos de dados distintos, divididos em quatro co
 \textbf{Amostras Originais} &
 \textbf{Amostras Finais} \\
 \midrule
-Conjunto de teste (\texttt{Dataset/Test}) &
+Conjunto independente de teste &
 \emph{Pipeline} completo &
 Avaliação \emph{hold-out} ($100\%$) &
-72 Mercosul$^{\mathrm{a}}$ / 100 RENAVAM &
+$72$ Mercosul$^{\mathrm{a}}$ / $100$ RENAVAM &
 172 &
 172 \\
-\texttt{plate-detection04} (Roboflow v3) &
+Detecção de veículos e placas (Roboflow, v3) &
 Detecção veículo/placa &
 Treino / Validação ($80/20$) &
-2 (\texttt{carro}, \texttt{placa}) &
+$2$ (carro, placa) &
 6.235 &
 16.181 \\
-\texttt{renavam-piv-classification} (Roboflow v3/v4) &
+Classificação de padrão (Roboflow, v3 e v4) &
 Classificação de padrão &
 Treino / Validação ($80/20$) &
-2 (\texttt{mercosul}, \texttt{antigo}) &
+$2$ (Mercosul, RENAVAM) &
 1.416 &
 3.494 \\
-\texttt{MERCOSUL\_NEW} (Roboflow v1) &
+Caracteres Mercosul (Roboflow, v1) &
 OCR de caracteres Mercosul &
 Treino / Validação ($80/20$) &
-36 alfanuméricas &
+$36$ alfanuméricas &
 937 &
 937 \\
-\texttt{RENAVAM\_Chars} (Roboflow v3) &
+Caracteres RENAVAM (Roboflow, v3) &
 OCR de caracteres RENAVAM &
 Treino / Validação ($80/20$) &
-34 alfanuméricas (sem I/O) &
+$34$ alfanuméricas (sem I/O) &
 1.528 &
 1.528 \\
 \bottomrule
-\multicolumn{6}{l}{\footnotesize $^{\mathrm{a}}$71 imagens com placa Mercosul unitária e 1 imagem com duas placas Mercosul (\texttt{121.jpg}), o que totaliza 172 imagens de linha única.}
+\multicolumn{6}{l}{\footnotesize $^{\mathrm{a}}$71 imagens com placa Mercosul unitária e 1 cena com duas placas Mercosul, totalizando 172 imagens de linha única.}
 \end{tabular}%
 }
 \end{table*}
 
-Para evitar \emph{data leakage}, as $172$ imagens de teste (que ampliam o conjunto inicial de $120$ amostras) foram retiradas da base de veículos e placas \emph{antes} da divisão entre treino e validação e não participaram de treinamento neural ou calibração numérica PTQ. O gabarito em \texttt{Dataset/dataset\_rotulos.json} anota $71$ placas Mercosul unitárias, $1$ cena dupla Mercosul e $100$ placas RENAVAM em linha única.
+Para evitar vazamento de dados (\emph{data leakage}), as $172$ imagens de teste (que ampliam o conjunto inicial de $120$ amostras) foram retiradas da base de veículos e placas \emph{antes} da divisão entre treino e validação e não participaram de treinamento neural ou calibração numérica PTQ. O gabarito anotado compreende $71$ placas Mercosul unitárias, $1$ cena dupla Mercosul e $100$ placas RENAVAM em linha única.
 
-O \emph{fine-tuning} das cinco escalas arquiteturais (Nano a Extra Large, com \texttt{pretrained=True}) foi executado na GPU NVIDIA RTX 5090 descrita em \cite{hardware} e seguiu hiperparâmetros específicos por estágio. A detecção em \texttt{plate-detection04} utilizou $500$ épocas com paciência $250$ ($100$ épocas e paciência $40$ na escala Extra Large), otimizador \texttt{MuSGD}, lote $16$, entrada $640 \times 640\text{ px}$ e $14.934$ amostras em treino com desfoque até $2\text{ px}$ e exposição $\pm 10\%$. Na classificação, os pesos \texttt{.pt} de \texttt{renavam-piv-classification} foram treinados na revisão \texttt{v3} em $200$ épocas (\texttt{MuSGD}, lote $32$, entrada $320 \times 320\text{ px}$), enquanto a revisão \texttt{v4} ($3.141$ imagens ampliadas com brilho $\pm 15\%$) forneceu as amostras balanceadas para a calibração PTQ. Os reconhecedores \texttt{MERCOSUL\_NEW} ($750$ imagens) e \texttt{RENAVAM\_Chars} ($1.222$ imagens) operaram por $350$ épocas com lote $16$, otimizador automático e entrada $640 \times 640\text{ px}$. Todos os treinos incluíram \emph{data augmentation} dinâmico da Ultralytics com mosaico ($1,0$, desativado nas últimas $10$ épocas), perturbações HSV ($h=0,015$, $s=0,7$, $v=0,4$), translação ($0,1$), reescala ($0,5$), apagamento aleatório ($0,4$), \texttt{randaugment} na classificação e espelhamento horizontal ($0,5$). De forma complementar, o detector de caixas orientadas \texttt{yolo26n-text.pt} da linha de base \texttt{YOLO26-OCR} recebeu ajuste fino em GPU Google Colab (\texttt{MuSGD}, $100$ épocas, paciência $25$, lote $16$, $640 \times 640\text{ px}$ e \texttt{seed} $= 42$) tanto sobre \texttt{plate-detection04} (modo \emph{Full}) quanto sobre $2.465$ recortes derivados de \texttt{MERCOSUL\_NEW} e \texttt{RENAVAM\_Chars} pelo envelope OBB da linha alfanumérica (modo \emph{Crop}), e manteve o reconhecedor \texttt{PP-OCRv6} congelado. Os modelos usaram partição fixa \emph{hold-out} ($80\%/20\%$); a validação cruzada \emph{k-fold} ficou fora desta etapa e integra os trabalhos futuros (Subseção~\ref{subsec:recomendacoes}).
+O ajuste fino das cinco escalas arquiteturais (Nano a Extra Large) a partir de pesos pré-treinados foi executado na GPU NVIDIA RTX 5090 descrita em \cite{hardware}, seguindo os hiperparâmetros consolidados na Tabela~\ref{tab:hiperparametros}. As escolhas de configuração buscaram equilibrar capacidade representacional, custo de memória e estabilidade de convergência: adotaram-se lotes de $16$ imagens nos detectores de maior resolução ($640 \times 640\text{ px}$, necessária para preservar dígitos estreitos) e lote de $32$ na classificação binária em menor entrada ($320 \times 320\text{ px}$); o horizonte de épocas foi mantido amplo com parada antecipada (\emph{early stopping}) por paciência para assegurar convergência sem sobreajuste; e o aumento dinâmico de dados combinou mosaico, variações cromáticas, translação, escala, apagamento aleatório e espelhamento horizontal para ampliar a robustez sob condições adversas. De forma complementar, o detector de caixas orientadas do \texttt{YOLO26-OCR} recebeu ajuste fino em GPU em nuvem tanto sobre a base de cenas inteiras quanto sobre $2.465$ recortes extraídos das bases de caracteres, mantendo o reconhecedor sequencial \texttt{PP-OCRv6} congelado. Todos os treinos utilizaram partição fixa \emph{hold-out} ($80\%/20\%$) e semente aleatória única fixa para reprodutibilidade; tanto a validação cruzada \emph{k-fold} quanto múltiplas execuções com sementes distintas integram as limitações e trabalhos futuros (Subseção~\ref{subsec:recomendacoes}).
+
+\begin{table*}[!t]
+\centering
+\caption{Hiperparâmetros de Ajuste Fino e Aumento Artificial de Dados por Estágio de Treinamento}
+\label{tab:hiperparametros}
+\renewcommand{\arraystretch}{1.06}
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Estágio / Modelo} &
+\textbf{Épocas (Paciência)} &
+\textbf{Lote} &
+\textbf{Entrada ($\text{px}$)} &
+\textbf{Aumento Estático (Base)} &
+\textbf{Aumento Dinâmico (Treino)} \\
+\midrule
+Detecção veículo/placa &
+$500$ ($250$)$^{\mathrm{a}}$ & $16$ & $640 \times 640$ & Desfoque $\leq 2\text{ px}$, exposição $\pm 10\%$ & Mosaico, HSV, translação, escala, apagamento, espelhamento \\
+Classificação de padrão &
+$200$ ($50$) & $32$ & $320 \times 320$ & Brilho $\pm 15\%$ (revisão PTQ) & Mosaico, HSV, escala, apagamento, aumento automático \\
+OCR Mercosul ($750$ treino) &
+$350$ ($100$) & $16$ & $640 \times 640$ & --- & Mosaico, HSV, translação, escala, apagamento, espelhamento \\
+OCR RENAVAM ($1.222$ treino) &
+$350$ ($100$) & $16$ & $640 \times 640$ & --- & Mosaico, HSV, translação, escala, apagamento, espelhamento \\
+Detector \texttt{YOLO26-OCR} &
+$100$ ($25$) & $16$ & $640 \times 640$ & $2.465$ recortes no modo \emph{Crop} & Mesma política dinâmica dos detectores \\
+\bottomrule
+\multicolumn{6}{l}{\footnotesize $^{\mathrm{a}}$Na escala Extra Large, o treinamento da detecção utilizou $100$ épocas com paciência de $40$ por custo computacional.}
+\end{tabular}%
+}
+\end{table*}
 
 \subsection{Otimizações Arquiteturais e Numéricas para Dispositivos Embarcados}
 \label{subsec:otimizacoes}
-Visando à execução na NVIDIA Jetson Orin Nano e no Raspberry Pi 5, foram avaliadas quatro etapas adicionais de otimização além dos recursos de execução em memória da Subseção~\ref{subsec:ocr_regex}. Inicialmente, parametrizou-se a resolução de entrada (\texttt{imgsz}) de forma independente por estágio ($224\text{ px}$ na classificação; $416$ e $320\text{ px}$ nos reconhecedores de caracteres) para reduzir operações de ponto flutuante (FLOPs, do inglês \emph{Floating Point Operations}) sem suprimir traços finos como a faixa azul ou dígitos estreitos. Em seguida, conduziu-se uma grade fatorial completa com $24$ configurações ($4$ arranjos arquiteturais \texttt{M-N-M-M}, \texttt{S-N-S-S}, \texttt{N-N-S-S} e \texttt{N-N-N-N} combinados a $2$ modos de classificação, \texttt{YOLO} ou \texttt{HSV} $+$ \emph{fallback}, e a $3$ resoluções de OCR) para mapear a Fronteira de Pareto empírica e identificar os arranjos em que nenhuma outra variante entrega simultaneamente menor latência e maior acurácia.
+Visando à execução na NVIDIA Jetson Orin Nano e no Raspberry Pi 5, avaliaram-se quatro etapas adicionais de otimização além dos recursos em memória da Subseção~\ref{subsec:ocr_regex}. Inicialmente, parametrizou-se a resolução de entrada de forma independente por estágio ($224\text{ px}$ na classificação; $416$ e $320\text{ px}$ nos reconhecedores de caracteres) para reduzir operações de ponto flutuante (FLOPs, do inglês \emph{Floating Point Operations}) sem suprimir traços finos como a faixa azul ou dígitos estreitos. Em seguida, conduziu-se uma grade fatorial completa com $24$ configurações ($4$ arranjos arquiteturais \texttt{M-N-M-M}, \texttt{S-N-S-S}, \texttt{N-N-S-S} e \texttt{N-N-N-N} combinados a $2$ modos de classificação, \texttt{YOLO} ou \texttt{HSV} $+$ \emph{fallback}, e a $3$ resoluções de OCR) para mapear a Fronteira de Pareto empírica e identificar os arranjos em que nenhuma outra variante entrega simultaneamente menor latência e maior acurácia.
 
-Na etapa de compilação para dispositivos de borda, os pesos treinados foram exportados com lote unitário estático para ONNX (execução portátil em CPU com grafo simplificado), NCNN (aceleração ARM NEON no Raspberry Pi 5) e TensorRT FP16 (inferência em GPU na Jetson Orin Nano). Para os dois reconhecedores de caracteres (\texttt{mercosur} e \texttt{renavam}), desativou-se explicitamente o ramo \emph{end-to-end} durante a exportação (\texttt{end2end=False}, \texttt{nms=False}). Sem esse cuidado, modelos YOLO exportados para ONNX ou TensorRT congelam a supressão interna \emph{one-to-one}, ignoram o limiar $\mathrm{IoU} = 0,25$ configurado em inferência e descartam caracteres vizinhos ou dígitos repetidos.
+Na etapa de compilação para dispositivos de borda, os pesos treinados foram exportados com lote unitário estático para ONNX (execução portátil em CPU com grafo simplificado), NCNN (aceleração ARM NEON no Raspberry Pi 5) e TensorRT FP16 (inferência em GPU na Jetson Orin Nano). Para os dois reconhecedores de caracteres, desativou-se explicitamente o ramo \emph{end-to-end} durante a exportação. Sem esse cuidado, modelos YOLO exportados para ONNX ou TensorRT congelam a supressão interna \emph{one-to-one}, ignoram o limiar $\mathrm{IoU} = 0,25$ configurado em inferência e descartam caracteres vizinhos ou dígitos repetidos.
 
-Para comprimir memória em disco e largura de banda de memória, avaliou-se a quantização pós-treinamento (PTQ) em ONNX Runtime nos formatos FP16 e INT8. A calibração estática dos intervalos numéricos em INT8 utilizou $300$ amostras representativas dos conjuntos nativos de treino (\texttt{seed} $= 42$, com balanceamento $150/150$ na classificação), isoladas do conjunto de teste. Aplicou-se quantização seletiva \emph{quantize--dequantize} (QDQ) apenas nas camadas convolucionais do \emph{backbone} e \emph{neck} de modo a preservar a cabeça \texttt{/model.23/} em FP32 para proteger as saídas finais de detecção. Foram comparadas a calibração global por tensor (\emph{per-tensor} com \texttt{MinMax}) e a calibração granular por filtro convolucional (\emph{per-channel} com \texttt{MinMax}, Entropia KL e Percentil) sob leitura em fluxo contínuo (\texttt{CalibStridedMinMax} $= 1$). A poda de pesos (\emph{pruning} não estruturado, estruturado ou $2:4$) foi descartada, pois as cinco escalas nativas do YOLO26 já adotam larguras de canais múltiplas de $8$, $16$ e $32$ alinhadas ao \emph{hardware}, e a poda estruturada exigiria retreinamento completo sem ganho uniforme entre TensorRT e CPU ARM.
+Para comprimir memória em disco e largura de banda, avaliou-se a quantização pós-treinamento (PTQ) em ONNX Runtime nos formatos FP16 e INT8. A calibração estática dos intervalos numéricos em INT8 utilizou $300$ amostras representativas dos conjuntos nativos de treino (seleção aleatória fixa, com balanceamento $150/150$ na classificação), isoladas do conjunto de teste. Aplicou-se quantização seletiva \emph{quantize--dequantize} (QDQ, inserção de pares de quantização e dequantização) apenas nas camadas convolucionais do extrator de características, preservando a camada final de saída (cabeça de detecção) em FP32 para proteger as coordenadas e probabilidades finais. Compararam-se a calibração global por tensor (\emph{per-tensor} com \emph{MinMax}) e a calibração granular por filtro convolucional (\emph{per-channel} com \emph{MinMax}, Entropia KL e Percentil) sob leitura em fluxo contínuo para evitar exaustão de memória. A poda de pesos (\emph{pruning} não estruturado, estruturado ou $2:4$) foi descartada, pois as cinco escalas nativas do YOLO26 já adotam larguras de canais múltiplas de $8$, $16$ e $32$ alinhadas ao \emph{hardware}, e a poda estruturada exigiria retreinamento completo sem ganho uniforme entre TensorRT e CPU ARM.
 
-A arquitetura modular foi confrontada de forma controlada com o \emph{pipeline} \texttt{YOLO26-OCR}, baseado em um detector de caixas orientadas (OBB, do inglês \emph{Oriented Bounding Box}) para texto em cena (\texttt{yolo26n-text.pt}) acoplado ao reconhecedor sequencial CTC \texttt{PP-OCRv6\_}\allowbreak\texttt{medium\_rec.onnx}. O comparativo incluiu versões \emph{zero-shot} e com \emph{fine-tuning} OBB, avaliadas tanto sobre a cena inteira quanto sobre os recortes fornecidos pela detecção veículo--placa e pela retificação condicional deste trabalho. Como a API nativa da Ultralytics exige Python~$\geq 3.11$ e \texttt{onnxruntime} $\geq 1.26.0$, manteve-se um adaptador compatível via ONNX Runtime diretamente em Python~$3.10$ para garantir comparação equânime na mesma bancada. Para compor uma linha de base forte e justa (\emph{strong baseline}), as leituras retornadas pelo \texttt{YOLO26-OCR} passam por filtragem de termos institucionais (\texttt{BRASIL}, \texttt{MERCOSUL}, \texttt{MERCOSUR} e \texttt{BR}), concatenação por linha textual e validação pelo mesmo módulo gramatical brasileiro (\texttt{padrao="ambos"}), o qual preserva sequências já válidas antes da correção posicional.
+A arquitetura modular foi confrontada de forma controlada com o \emph{pipeline} \texttt{YOLO26-OCR}, baseado em um detector de texto com caixas orientadas (OBB, do inglês \emph{Oriented Bounding Box}, retângulos rotacionados ajustados ao ângulo da palavra) acoplado ao reconhecedor sequencial \texttt{PP-OCRv6}. Para explicitar a contribuição do domínio veicular, o comparativo distinguiu duas versões do detector textual: o modo \emph{zero-shot}, que utiliza diretamente os pesos genéricos pré-treinados sem qualquer contato prévio com placas brasileiras, e o modo \emph{fine-tuned}, no qual o detector OBB é retreinado especificamente para localizar placas brasileiras mantendo o reconhecedor \texttt{PP-OCRv6} congelado. Ambas as variantes foram avaliadas tanto sobre a imagem inteira quanto sobre os recortes retificados fornecidos pelo nosso primeiro estágio. Um adaptador em Python~$3.10$ via ONNX Runtime garantiu execução equânime na mesma bancada. Para compor uma linha de base forte e justa, as leituras do \texttt{YOLO26-OCR} passam por filtragem de termos institucionais (\texttt{BRASIL}, \texttt{MERCOSUL}, \texttt{MERCOSUR} e \texttt{BR}), concatenação por linha textual e validação pelo mesmo módulo gramatical aceitando ambos os padrões brasileiros.
 
 \subsection{Protocolo de Benchmark e Métricas de Avaliação}
 \label{subsec:protocolo}
