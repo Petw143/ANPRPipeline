@@ -189,12 +189,14 @@ Na compilação para \emph{hardware} dedicado, exportam-se pesos para \emph{Open
 \label{sec:methodology}
 
 \subsection{Visão Geral da Arquitetura}
-O sistema estrutura o reconhecimento de placas em cinco estágios sequenciais, compostos por detecção conjunta de veículos e placas com validação espacial, recorte com retificação condicional de perspectiva e realce de contraste, classificação híbrida de padrão, detecção especializada de caracteres e pós-processamento sintático por gramática. Como ilustra a Fig.~\ref{fig:pipeline_diagram}, o contexto geométrico restringe as regiões candidatas antes do OCR. Com foco em placas veiculares brasileiras de uma linha, as regras dos padrões RENAVAM (\texttt{LLLNNNN}) e Mercosul (\texttt{LLLNLNN}), apresentados na Seção~\ref{sec:related_work} e na Fig.~\ref{fig:padroes_placas}, filtram a sequência final. Os detectores de veículos, placas e caracteres partem de pesos YOLO26 pré-treinados no conjunto COCO, e o classificador de padrão parte de pesos pré-treinados no ImageNet. Os quatro módulos passam por \emph{fine-tuning} nos conjuntos deste trabalho, descritos nas Subseções~\ref{subsec:datasets} a~\ref{subsec:protocolo}.
+O sistema estrutura o reconhecimento de placas em cinco estágios organizados em uma arquitetura hierárquica: detecção conjunta de veículos e placas com validação espacial, recorte com retificação condicional de perspectiva e realce de contraste, classificação híbrida de padrão, detecção especializada de caracteres e pós-processamento sintático por gramática. Diferentemente de um fluxo estritamente sequencial, em que cada etapa apenas repassa saídas à seguinte, a hierarquia impõe refinamento em três níveis com decisões condicionais: primeiro, o vínculo macro--micro com o veículo filtra regiões candidatas antes de qualquer leitura; segundo, a classificação decide em cascata entre heurística cromática rápida e rede neural apenas em casos incertos, bifurcando o fluxo para um reconhecedor especialista disjunto conforme o padrão; e terceiro, a gramática restringe a leitura final às regras estruturais do padrão escolhido (apresentados na Seção~\ref{sec:related_work} e na Fig.~\ref{fig:padroes_placas}).
+
+Como ilustra a Fig.~\ref{fig:pipeline_diagram}, o limiar de confiança cromática $\tau_{\mathrm{HSV}}$ define quando a decisão na etapa de cor aciona o recurso neural secundário em recortes ambíguos. Os detectores de veículos, placas e caracteres partem de pesos YOLO26 pré-treinados no conjunto \emph{Common Objects in Context} (COCO, base pública ampla de detecção de objetos), e o classificador de padrão parte de pesos pré-treinados no \emph{ImageNet} (base pública de classificação visual de larga escala). Sobre essa base pré-treinada, os quatro módulos passam por ajuste fino (\emph{fine-tuning}), que recalibra os parâmetros da rede para as características visuais e tipográficas das placas brasileiras descritas na Subseção~\ref{subsec:datasets}, enquanto a Subseção~\ref{subsec:otimizacoes} detalha as otimizações embarcadas.
 
 \begin{figure}[!t]
     \centering
     \includegraphics[width=\columnwidth]{pipeline_diagram_pt.pdf}
-    \caption{Visão geral da arquitetura hierárquica sensível ao contexto para o reconhecimento automático de placas veiculares, em que $\tau_{\mathrm{HSV}}$ denota o limiar de confiança da heurística no espaço de cor HSV para acionar o \emph{fallback} neural.}
+    \caption{Visão geral da arquitetura hierárquica sensível ao contexto proposta para o reconhecimento automático de placas veiculares.}
     \label{fig:pipeline_diagram}
 \end{figure}
 
@@ -250,7 +252,7 @@ Para impedir que confianças altas compensem falhas de localização, o limiar d
 
 \subsection{Recorte Seguro, Correção Condicional de Perspectiva e Upscaling Controlado}
 \label{subsec:perspectiva}
-Após a associação espacial, o recorte da placa recebe \emph{clamping} numérico para os limites $[0, W_{\mathrm{img}}] \times [0, H_{\mathrm{img}}]$ da imagem original, e caixas degeneradas ou invertidas são descartadas antes das operações matriciais em OpenCV. Uma retificação geométrica condicional em duas fases evita deformações desnecessárias em placas já alinhadas. Na primeira fase, a detecção de bordas de Canny e a transformada probabilística de Hough (\texttt{HoughLinesP}) estimam a inclinação mediana $\theta$ e encerram a etapa sem homografia quando $|\theta| \leq 3,0^\circ$. Quando $|\theta| > 3,0^\circ$, a segunda fase exige densidade mínima de bordas ($0,5\%$) e aplica limiarização adaptativa gaussiana, morfologia e filtragem de área do maior contorno ($5\%$ a $99,7\%$ do recorte). Sem contorno válido, o fluxo retorna ao recorte original; havendo contorno válido, aplica-se homografia (\texttt{warpPerspective}) sobre o quadrilátero aproximado ou, na ausência de quatro vértices, sobre o retângulo rotacionado de área mínima (\texttt{minAreaRect}), conforme a Fig.~\ref{fig:fluxograma_perspectiva}.
+Após a associação espacial, as coordenadas do recorte da placa são limitadas numericamente às dimensões da imagem original, e caixas degeneradas ou invertidas são descartadas antes do processamento matricial. Uma retificação geométrica condicional em duas fases evita deformações desnecessárias em placas já alinhadas. Na primeira fase, a detecção de bordas de Canny e a transformada probabilística de Hough estimam a inclinação mediana $\theta$ e encerram a etapa sem transformação quando $|\theta| \leq 3,0^\circ$, tolerância empírica adotada para evitar rotações espúrias causadas por ruído de borda. Acima de $3,0^\circ$, a segunda fase exige densidade mínima de bordas ($0,5\%$) para confirmar estrutura legível e aplica limiarização adaptativa gaussiana, operações morfológicas e filtragem de área do maior contorno ($5\%$ a $99,7\%$ do recorte). Sem contorno válido, o fluxo retorna ao recorte original; havendo contorno válido, aplica-se transformação projetiva (homografia) sobre o quadrilátero aproximado ou, na ausência de quatro vértices, sobre o retângulo rotacionado de área mínima que envolve o contorno, conforme a Fig.~\ref{fig:fluxograma_perspectiva}.
 
 \begin{figure}[!t]
     \centering
@@ -259,12 +261,32 @@ Após a associação espacial, o recorte da placa recebe \emph{clamping} numéri
     \label{fig:fluxograma_perspectiva}
 \end{figure}
 
-Antes da classificação e leitura óptica, melhorias condicionais de qualidade são acionadas apenas quando o recorte apresenta baixa resolução espacial ($W < 200\text{ px}$ ou $H < 60\text{ px}$) ou baixa confiança de detecção ($C_{\mathrm{plate}} < 0,75$). Nessa condição, aplica-se \emph{upscaling} proporcional por interpolação bicúbica com dimensões mínimas de $320 \times 100\text{ px}$ e teto de largura em $640\text{ px}$. Essa restrição acompanha a proporção nominal de $40\text{ cm} \times 13\text{ cm}$ das placas brasileiras e evita a ampliação quadrada fixa de $640 \times 640\text{ px}$, que levaria recortes de $150 \times 50\text{ px}$ a $1920 \times 640\text{ px}$ ($\approx 36\times$ mais pixels) e ultrapassaria o limite de segurança de $800\text{ px}$ que desativa o filtro de redução de ruído. Sobre o recorte normalizado aplicam-se \emph{unsharp masking} ($\sigma = 2,0$), equalização adaptativa de histograma com limite de contraste (CLAHE, do inglês \emph{Contrast Limited Adaptive Histogram Equalization}, limite de corte $2,0$ e grade $8 \times 8$) no canal de luminância do espaço CIELAB e filtragem bilateral ($d = 5$, $\sigma_{\mathrm{cor}} = 50$, $\sigma_{\mathrm{espaco}} = 50$).
+Antes da classificação e da leitura óptica, melhorias condicionais de qualidade são acionadas apenas quando o recorte apresenta baixa resolução espacial (largura inferior a $200\text{ px}$ ou altura inferior a $60\text{ px}$) ou baixa confiança de detecção (inferior a $0,75$), poupando processamento em placas já nítidas. Nessa condição, aplica-se \emph{upscaling} proporcional por interpolação bicúbica com dimensões mínimas de $320 \times 100\text{ px}$ e teto de largura em $640\text{ px}$. Essa restrição acompanha a proporção nominal de $40\text{ cm} \times 13\text{ cm}$ das placas brasileiras e evita a ampliação quadrada fixa de $640 \times 640\text{ px}$, que levaria recortes de $150 \times 50\text{ px}$ a $1920 \times 640\text{ px}$ ($\approx 36\times$ mais pixels) e ultrapassaria o limite de segurança de $800\text{ px}$ que desativa o filtro de redução de ruído. Sobre o recorte normalizado aplicam-se realce de nitidez (\emph{unsharp masking}), equalização adaptativa de histograma com limite de contraste (CLAHE, do inglês \emph{Contrast Limited Adaptive Histogram Equalization}) no canal de luminância do espaço de cor CIELAB e filtragem bilateral preservadora de bordas.
 
 \subsection{Classificação Híbrida de Padrão de Placa}
-A identificação do padrão entre Mercosul e RENAVAM utiliza um mecanismo híbrido em cascata que privilegia uma heurística determinística leve no espaço de cor HSV antes de recorrer à inferência neural. Como a faixa superior azul das placas Mercosul ocupa a região superior do recorte (cor de referência $\mathrm{RGB}(14, 55, 161)$), calcula-se o percentual $p_{\mathrm{azul}}$ de pixels dentro do intervalo $H \in [100, 125]$, $S \geq 100$ e $V \geq 40$ (escala OpenCV $H \in [0, 180]$) sobre os $30\%$ superiores da altura do recorte.
+A identificação do padrão entre Mercosul e RENAVAM utiliza um mecanismo híbrido em cascata que privilegia uma heurística determinística leve no espaço de cor HSV antes de recorrer à inferência neural. Como a faixa azul das placas Mercosul ocupa a região superior do recorte, calcula-se a proporção $p_{\mathrm{azul}}$ de píxeis na faixa cromática do azul com saturação e brilho mínimos sobre os $30\%$ superiores da altura da placa.
 
-Com base nos percentuais observados na calibração, a heurística atribui o padrão e um \emph{score} de confiança $C_{\mathrm{HSV}} \in [0, 1]$ em quatro faixas. Valores de $p_{\mathrm{azul}} \geq 8,0\%$ classificam a placa como Mercosul com confiança de $0,80$ a $1,00$, enquanto $3,0\% \leq p_{\mathrm{azul}} < 8,0\%$ indicam Mercosul provável ($C_{\mathrm{HSV}} \in [0,50; 0,80)$). A faixa intermediária $0,5\% \leq p_{\mathrm{azul}} < 3,0\%$ recebe confiança reduzida de $0,30$, e $p_{\mathrm{azul}} < 0,5\%$ indica padrão RENAVAM com confiança de $0,70$ a $0,90$. Quando $C_{\mathrm{HSV}} \geq \tau_{\mathrm{HSV}}$ (adotando inicialmente $\tau_{\mathrm{HSV}} = 0,80$ antes da calibração empírica para $\tau_{\mathrm{HSV}} = 0,85$ na Subseção~\ref{subsec:limiar_hsv}, valor consolidado no sistema final), o roteamento ocorre diretamente em menos de $0,2\text{ ms}$; em casos incertos sob sombras ou reflexos ($C_{\mathrm{HSV}} < \tau_{\mathrm{HSV}}$), aciona-se o classificador YOLO26-N como \emph{fallback}.
+Com base nos percentuais observados na calibração, a heurística atribui o padrão e um \emph{score} de confiança $C_{\mathrm{HSV}} \in [0, 1]$ em quatro regimes, resumidos na Tabela~\ref{tab:regimes_hsv}. Quando $C_{\mathrm{HSV}} \geq \tau_{\mathrm{HSV}}$ (adotando inicialmente $\tau_{\mathrm{HSV}} = 0,80$ antes da calibração empírica para $\tau_{\mathrm{HSV}} = 0,85$ na Subseção~\ref{subsec:limiar_hsv}, valor consolidado no sistema final), o roteamento ocorre diretamente em menos de $0,2\text{ ms}$; em casos incertos sob sombras ou reflexos ($C_{\mathrm{HSV}} < \tau_{\mathrm{HSV}}$), aciona-se o classificador neural YOLO26-N como recurso secundário.
+
+\begin{table}[!t]
+\centering
+\caption{Regimes de Decisão da Heurística Cromática no Espaço HSV}
+\label{tab:regimes_hsv}
+\renewcommand{\arraystretch}{1.08}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lccc}
+\toprule
+\textbf{Proporção Azul ($p_{\mathrm{azul}}$)} & \textbf{Padrão Atribuído} & \textbf{Confiança ($C_{\mathrm{HSV}}$)} & \textbf{Roteamento ($\tau_{\mathrm{HSV}} = 0,85$)} \\
+\midrule
+$p_{\mathrm{azul}} \geq 8,0\%$ & Mercosul & $0,80$--$1,00$ & Direto se $C_{\mathrm{HSV}} \geq 0,85$ \\
+$3,0\% \leq p_{\mathrm{azul}} < 8,0\%$ & Mercosul provável & $[0,50; 0,80)$ & \emph{Fallback} neural \\
+$0,5\% \leq p_{\mathrm{azul}} < 3,0\%$ & Indeterminado & $0,30$ & \emph{Fallback} neural \\
+$p_{\mathrm{azul}} < 0,5\%$ & RENAVAM & $0,70$--$0,90$ & Direto se $C_{\mathrm{HSV}} \geq 0,85$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
 
 \subsection{OCR Especializado, Execução em Memória e Validação Gramatical}
 \label{subsec:ocr_regex}
