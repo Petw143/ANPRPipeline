@@ -25,8 +25,8 @@
 \graphicspath{{imagens_pt/}}
 \setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
 \setlength{\floatsep}{5pt plus 2pt minus 2pt}
-\setlength{\dbltextfloatsep}{7pt plus 2pt minus 2pt}
-\setlength{\dblfloatsep}{5pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{5pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{4pt plus 2pt minus 2pt}
 \setlength{\abovecaptionskip}{3pt}
 \setlength{\belowcaptionskip}{1pt}
 
@@ -96,7 +96,7 @@
 %     Automatic license plate recognition, embedded devices, grammar-constrained validation, hierarchical pipeline, plate detection, post-training quantization.
 % \end{keywords}
 
-\titlepgskip=-22pt
+\titlepgskip=-24pt
 
 \maketitle
 
@@ -195,13 +195,13 @@ Na compilação para \emph{hardware} dedicado, exportam-se pesos para \emph{Open
 \label{sec:methodology}
 
 \subsection{Visão Geral da Arquitetura}
-O sistema estrutura o reconhecimento de placas em cinco estágios organizados em uma arquitetura hierárquica: detecção conjunta de veículos e placas com validação espacial, recorte com retificação condicional de perspectiva e realce de contraste, classificação híbrida de padrão, detecção especializada de caracteres e pós-processamento sintático por gramática. Diferentemente de um fluxo estritamente sequencial, em que cada etapa apenas repassa saídas à seguinte, a hierarquia impõe refinamento em três níveis com decisões condicionais: primeiro, o vínculo macro--micro com o veículo filtra regiões candidatas antes de qualquer leitura; segundo, a classificação decide em cascata entre heurística cromática rápida e rede neural apenas em casos incertos, bifurcando o fluxo para um reconhecedor especialista disjunto conforme o padrão; e terceiro, a gramática restringe a leitura final às regras estruturais do padrão escolhido (apresentados na Seção~\ref{sec:related_work} e na Fig.~\ref{fig:padroes_placas}).
+O sistema estrutura o reconhecimento de placas em cinco estágios organizados em uma arquitetura hierárquica: detecção conjunta de veículos e placas com validação espacial, recorte com retificação condicional de perspectiva e realce de contraste, classificação híbrida de padrão, detecção especializada de caracteres e pós-processamento sintático por gramática. Diferentemente de um fluxo estritamente sequencial, em que cada etapa apenas repassa saídas à seguinte, a hierarquia impõe refinamento em três níveis com decisões condicionais: primeiro, o vínculo macro--micro com o veículo filtra regiões candidatas antes de qualquer leitura; segundo, a classificação decide em cascata entre heurística cromática rápida e rede neural apenas em casos incertos, bifurcando o fluxo para um reconhecedor especialista disjunto conforme o padrão; e terceiro, a gramática restringe a leitura final às regras estruturais do padrão escolhido (apresentados na Seção~\ref{sec:related_work} e na Fig.~\ref{fig:padroes_placas}). Na Seção~\ref{sec:results}, esses módulos agrupam-se em três macroetapas avaliadas: Etapa~1 (detecção veículo--placa, validação e normalização), Etapa~2 (classificação híbrida) e Etapa~3 (OCR e validação gramatical).
 
 Como ilustra a Fig.~\ref{fig:pipeline_diagram}, o limiar de confiança cromática $\tau_{\mathrm{HSV}}$ define quando a decisão na etapa de cor aciona o recurso neural secundário em recortes ambíguos. Os detectores de veículos, placas e caracteres partem de pesos YOLO26 pré-treinados no conjunto \emph{Common Objects in Context} (COCO, base pública ampla de detecção de objetos), e o classificador de padrão parte de pesos pré-treinados no \emph{ImageNet} (base pública de classificação visual de larga escala). Sobre essa base pré-treinada, os quatro módulos passam por transferência de aprendizado (\emph{transfer learning}) via ajuste fino (\emph{fine-tuning}), que recalibra os parâmetros da rede para as características visuais e tipográficas das placas brasileiras descritas na Subseção~\ref{subsec:datasets}, enquanto a Subseção~\ref{subsec:otimizacoes} detalha as otimizações embarcadas.
 
 \begin{figure}[!t]
     \centering
-    \includegraphics[width=0.94\columnwidth]{pipeline_diagram_pt.pdf}
+    \includegraphics[width=0.92\columnwidth]{pipeline_diagram_pt.pdf}
     \caption{Visão geral da arquitetura hierárquica sensível ao contexto proposta para o reconhecimento automático de placas veiculares.}
     \label{fig:pipeline_diagram}
 \end{figure}
@@ -608,7 +608,7 @@ Para analisar a sensibilidade de $\tau_{\mathrm{HSV}}$ na Etapa~2, conduziu-se u
 
 \begin{figure*}[!t]
     \centering
-    \includegraphics[width=0.82\textwidth]{curva_limiar_hsv_pt.pdf}
+    \includegraphics[width=0.78\textwidth]{curva_limiar_hsv_pt.pdf}
     \caption{Impacto do limiar $\tau_{\mathrm{HSV}}$ na configuração \texttt{N-N-N-N} em CPU ($171$ placas detectadas): (a) acurácia condicional de classificação e estrita ponta a ponta frente ao YOLO puro ($95,91\%$), destacando $\tau_{\mathrm{HSV}} = 0,85$; (b) acionamento do \emph{fallback} neural e latência média na Etapa~2 ($\text{ms}$).}
     \label{fig:curva_limiar_hsv}
 \end{figure*}
