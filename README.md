@@ -74,6 +74,19 @@ ANPRPipeline/
 └── docs/                        # Documentos de referência e diretrizes
 ```
 
+## Resultados Principais (TCC02 — 172 Imagens *Hold-Out*)
+
+Avaliação em bancada CPU x86 (`AMD Ryzen 5 PRO 4650U`, `172` imagens independentes *hold-out*, $\tau_{\mathrm{HSV}} = 0,85$, `ultralytics 8.4.225`):
+
+| Configuração | Detecção (172) | E2E Exato (+Regex) | Mercosul (71) | RENAVAM (100) | CER | Latência Média (p95) | FPS | Disco |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| *Pipeline* Base (`M-N-M-M`) | 98,84% (170) | 58,72% (101) | 85,92% | 40,00% | 0,2234 | 519,67 ms (646,12 ms) | 1,92 | 129,31 MiB |
+| ***Pipeline* Embarcado (`N-N-N-N` + HSV)** | **99,42% (171)** | **63,95% (110)** | 78,87% | 54,00% | 0,1304 | **99,72 ms (139,22 ms)** | **10,03** | **18,61 MiB** |
+| **ONNX INT8 Seletivo (`N-N-N-N`, *per-tensor*)** | **99,42% (171)** | **70,35% (121)** | 76,06% | 67,00% | 0,0797 | 173,19 ms (214,55 ms) | 5,77 | **10,90 MiB** |
+| **`YOLO26-OCR` *Fine-Tuned* (*Crop*)** | **99,42% (171)** | **90,12% (155)** | **92,96%** | **88,00%** | **0,0299** | 219,69 ms (273,24 ms) | 4,55 | 83,70 MiB |
+
+A classificação híbrida HSV ($\tau_{\mathrm{HSV}} = 0,85$) alcançou **95,91%** de acurácia condicional com redução de **80,21%** na latência da Etapa 2, sem registrar falsas associações veículo–placa nas `172` imagens avaliadas.
+
 ## Execução do Pipeline
 
 Ponto de entrada principal (`Linux`, `macOS` ou `Windows`):
@@ -145,9 +158,9 @@ python -m unittest discover -s tests -v
 python -m unittest Benchmark/tests/test_core.py -v
 ```
 
-## Código LaTeX dos Artigos
+## Código LaTeX dos Artigos e Apresentação
 
-O código-fonte LaTeX e as figuras do artigo do TCC02 encontram-se em `TCC02/ECO_artigo_TCC02/` (`access.tex`), e o material do artigo submetido à conferência ACDSA (junto aos scripts geradores de figuras em português) está em `ACDSA/`.
+O código-fonte LaTeX e as figuras do artigo final do TCC02 encontram-se em `TCC02/ECO_artigo_TCC02/` (`access.tex` e `access.pdf`), os slides de defesa em Beamer estão em `TCC02/ECO_beamer/` (`slide.tex` e `slide.pdf`), e o material do artigo aceito na conferência **ACDSA 2027** (junto aos scripts geradores de figuras em português) está em `ACDSA/`.
 
 ## Artefatos Locais e Limitações
 
