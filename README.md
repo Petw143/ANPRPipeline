@@ -66,7 +66,7 @@ ANPRPipeline/
 │   ├── benchmark_placas.py      # Adaptador específico do pipeline
 │   ├── experimentos/            # Scripts dos estudos experimentais
 │   ├── resultados_experimentos/ # Tabelas .csv e metadados.json consolidados
-│   └── tests/                   # Testes unitários da camada neutra (10 testes)
+│   └── tests/                   # Testes unitários da camada neutra (15 testes)
 ├── tests/                       # Testes unitários do pipeline e scripts (82 testes)
 ├── Notebooks/                   # Notebooks de treinamento YOLO26 e YOLO26-OCR
 ├── TCC02/                       # Código-fonte LaTeX (ECO_artigo_TCC02/) e figuras do artigo
@@ -146,7 +146,7 @@ Os estudos experimentais adicionais ficam em `Benchmark/experimentos/`, com saí
 - `avaliar_quantizacao_calibracao.py` → avaliação PTQ ONNX FP32/FP16/INT8 seletivo e *per-channel* (`cx_01_calibracao_int8/` e `cx_01_calibracao_int8_nnnn/`).
 - `comparar_yolo26_ocr.py` → comparativo controlado de 6 braços frente ao `YOLO26-OCR` (`c5_03_yolo26_ocr/`).
 
-## Testes Automatizados (92 testes)
+## Testes Automatizados (97 testes)
 
 Os testes unitários não dependem dos pesos em `Models/` nem de GPU e validam `Functions/`, `pipeline.py`, `main.py`, scripts de exportação/PTQ, scripts experimentais e o núcleo de benchmark:
 
@@ -154,8 +154,8 @@ Os testes unitários não dependem dos pesos em `Models/` nem de GPU e validam `
 # Suíte principal (82 testes)
 python -m unittest discover -s tests -v
 
-# Suíte da camada neutra de benchmark (10 testes)
-python -m unittest Benchmark/tests/test_core.py -v
+# Suíte da camada neutra de benchmark e telemetria (15 testes)
+python -m unittest discover -s Benchmark/tests -v
 ```
 
 ## Código LaTeX dos Artigos e Apresentação
