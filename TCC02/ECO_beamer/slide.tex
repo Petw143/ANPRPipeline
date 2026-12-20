@@ -188,7 +188,7 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
             \end{itemize}
             \vspace{0.08cm}
             \begin{block}{\scriptsize Detalhe crítico no OCR}
-                \scriptsize \texttt{end2end=False} e \texttt{IoU=0,25} evitam que a supressão interna descarte dígitos repetidos ou colados na exportação.
+                \scriptsize Desativar \texttt{end2end} (\texttt{IoU=0,25}) evita descartar dígitos repetidos ou colados no OCR.
             \end{block}
 
             \column{0.50\textwidth}
@@ -198,7 +198,7 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
     \end{frame}
 
     % --- S07: Dados Hold-Out e Engenharia para Borda (5:30 - 6:30) ---
-    \begin{frame}{Dados \emph{hold-out} e engenharia para borda}
+    \begin{frame}{Base experimental e engenharia para borda}
         \vspace{-0.15cm}
         \begin{columns}[T,onlytextwidth]
             \column{0.48\textwidth}
@@ -221,10 +221,10 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
             \begin{block}{\scriptsize 4 Pilares de Otimização Embarcada}
                 \footnotesize
                 \begin{enumerate}\setlength{\itemsep}{4pt}
-                    \item \ctextbf{Código:} \emph{Zero-I/O}, \emph{lazy loading} e sem JSON no \emph{hot path}.
-                    \item \ctextbf{Escala e resolução:} ablação \texttt{imgsz} + Fronteira de Pareto.
-                    \item \ctextbf{\emph{Runtimes}:} exportação ONNX, NCNN e TensorRT.
-                    \item \ctextbf{Quantização:} PTQ INT8 seletivo com calibração por etapa (\emph{pruning} descartado).
+                    \item \ctextbf{Código:} execução em memória (\emph{Zero-I/O}) e carga sob demanda.
+                    \item \ctextbf{Escala e resolução:} ajuste de \texttt{imgsz} + Fronteira de Pareto.
+                    \item \ctextbf{Exportação:} conversão para ONNX, NCNN e TensorRT.
+                    \item \ctextbf{Quantização:} PTQ INT8 seletivo com calibração por etapa.
                 \end{enumerate}
             \end{block}
         \end{columns}
@@ -295,19 +295,19 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
             \includegraphics[width=\textwidth,height=5.05cm,keepaspectratio]{fronteira_pareto_pt.pdf}
 
             \column{0.41\textwidth}
-            \begin{block}{\scriptsize Ablação \texttt{imgsz} (OFAT)}
+            \begin{block}{\scriptsize Resolução por estágio}
                 \scriptsize
-                \begin{itemize}\setlength{\itemsep}{2pt}
-                    \item \texttt{cls = 224 px}: \ctextbf{$-$51\% FLOPs} (\texttt{98,2\%}).
-                    \item \texttt{OCR = 416 px}: mantém Mercosul (\texttt{85,9\%}), derruba RENAVAM (\texttt{33,0\%}) $\to$ frotas mistas exigem \texttt{640 px}.
+                \begin{itemize}\setlength{\itemsep}{3pt}
+                    \item Classificação em \texttt{224 px}: \ctextbf{$-$51\% FLOPs} (\texttt{98,2\%}).
+                    \item OCR em \texttt{416 px}: mantém Mercosul (\texttt{85,9\%}), derruba RENAVAM (\texttt{33,0\%}) $\to$ manter \texttt{640 px}.
                 \end{itemize}
             \end{block}
-            \vspace{0.06cm}
-            \begin{block}{\scriptsize Pareto (24 configs $\times$ 172 imgs)}
+            \vspace{0.08cm}
+            \begin{block}{\scriptsize Vencedor da Fronteira de Pareto}
                 \scriptsize
-                \begin{itemize}\setlength{\itemsep}{2pt}
-                    \item \texttt{N-N-N-N}: 3 de 4 pontos não dominados (\ctextbf{18,61 MiB}, \texttt{6,95$\times$} menor).
-                    \item \ctextbf{63,95\%} \emph{vs.}\ \texttt{58,72\%} (\texttt{M-N-M-M}): equivalência (McNemar $p=0{,}200$) com \ctextbf{5,21$\times$ menos latência} (\texttt{99,72 ms} / \texttt{10,03 FPS}).
+                \begin{itemize}\setlength{\itemsep}{3pt}
+                    \item \texttt{N-N-N-N} (\ctextbf{18,61 MiB}, \texttt{6,95$\times$} menor) domina a referência \texttt{M-N-M-M}.
+                    \item Mesma acurácia estatística (\ctextbf{63,95\%} \emph{vs.}\ \texttt{58,72\%}, McNemar $p=0{,}200$) com \ctextbf{5,21$\times$ menos latência} (\texttt{99,72 ms} / \texttt{10,03 FPS}).
                 \end{itemize}
             \end{block}
         \end{columns}
@@ -333,26 +333,15 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
         \end{tabular}
         }
         \end{center}
-        \vspace{0.12cm}
-        \begin{columns}[T,onlytextwidth]
-            \column{0.485\textwidth}
-            \begin{block}{\scriptsize Proteção de \texttt{/model.23/} em FP32}
-                \scriptsize
-                \begin{itemize}\setlength{\itemsep}{2pt}
-                    \item Evita esmagar coordenadas (\texttt{0--648 px}) e probabilidades pós-\emph{Sigmoid} (\texttt{0--1}) na mesma escala inteira.
-                    \item \ctextbf{$-$67,9\% disco} (\texttt{33,96 $\to$ 10,90 MiB}), \ctextbf{$-$31,9\% latência} \emph{vs.}\ INT8 padrão; preserva FP32 (McNemar $p=0{,}117$).
-                \end{itemize}
-            \end{block}
-
-            \column{0.485\textwidth}
-            \begin{block}{\scriptsize Achado em x86: \emph{per-channel} \emph{vs.}\ \emph{per-tensor}}
-                \scriptsize
-                \begin{itemize}\setlength{\itemsep}{2pt}
-                    \item \emph{Per-channel} recuou (\texttt{65,70\%--68,02\%}) por saturação no acumulador \texttt{INT16} do \emph{backend} \texttt{MLAS} sem \texttt{AVX-512 VNNI}.
-                    \item Restrição ausente em ARM \texttt{DotProd} e TensorRT (\texttt{INT32}).
-                \end{itemize}
-            \end{block}
-        \end{columns}
+        \vspace{0.18cm}
+        \begin{block}{\scriptsize O que a tabela mostra na prática}
+            \footnotesize
+            \begin{itemize}\setlength{\itemsep}{3pt}
+                \item \ctextbf{Compressão de $-$67,9\% em disco:} o \texttt{INT8 Seletivo} reduz os 4 modelos de \texttt{33,96} para \ctextbf{10,90 MiB} mantendo apenas a camada final de detecção em FP32.
+                \item \ctextbf{Sem degradação de acurácia:} preserva estatisticamente o \texttt{FP32} (McNemar $p=0{,}117$), com \ctextbf{99,42\%} de detecção e o menor \texttt{CER} (\texttt{0,0797}).
+                \item \ctextbf{Mais eficiente que o INT8 padrão:} corta \ctextbf{31,9\%} da latência em CPU (\texttt{254,30 $\to$ 173,19 ms}) e fica pronto para aceleração INT8 nativa na borda.
+            \end{itemize}
+        \end{block}
     \end{frame}
 
     % --- S12: Dois Campeões Complementares: Modular vs. YOLO26-OCR (11:10 - 13:00) ---
@@ -374,18 +363,18 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
             \column{0.485\textwidth}
             \begin{block}{\scriptsize Máxima Acurácia --- Híbrido \texttt{YOLO26-OCR}}
                 \scriptsize
-                \begin{itemize}\setlength{\itemsep}{2pt}
-                    \item Nossa detecção + retificação + \texttt{YOLO26-OCR} \emph{Fine-Tuned} (\emph{Crop}): \ctextbf{90,12\%} (\texttt{155/172}, \texttt{88,0\%} RENAVAM, $\mathrm{CER}=0{,}0299$, McNemar $p=3{,}0\times 10^{-9}$).
-                    \item Sem \emph{fine-tuning} no recorte cai \texttt{$-$27,91 p.p.} (\texttt{62,21\%}).
+                \begin{itemize}\setlength{\itemsep}{3pt}
+                    \item Nosso recorte + \texttt{YOLO26-OCR} ajustado: \ctextbf{90,12\%} (\texttt{155/172}, \texttt{88,0\%} RENAVAM, McNemar $p=3{,}0\times 10^{-9}$).
+                    \item Sem ajuste fino no recorte cai \texttt{$-$27,9 p.p.} (\texttt{62,21\%}); \texttt{CER = 0,0299}.
                 \end{itemize}
             \end{block}
 
             \column{0.485\textwidth}
             \begin{block}{\scriptsize Máxima Eficiência --- Modular \texttt{N-N-N-N + HSV}}
                 \scriptsize
-                \begin{itemize}\setlength{\itemsep}{2pt}
+                \begin{itemize}\setlength{\itemsep}{3pt}
                     \item \ctextbf{99,72 ms} (\ctextbf{10,03 FPS}) e \ctextbf{18,61 MiB}: \ctextbf{2,20$\times$ mais rápido} e \ctextbf{4,50$\times$ menor} em disco.
-                    \item Opera em Python 3.10 e é \ctextbf{exportável para NCNN} (\texttt{PP-OCRv6} sem suporte NCNN).
+                    \item Roda em Python 3.10 e \ctextbf{exporta para NCNN} (\texttt{PP-OCRv6} sem suporte NCNN).
                 \end{itemize}
             \end{block}
         \end{columns}
@@ -403,12 +392,12 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
             \column{0.485\textwidth}
             \begin{block}{\scriptsize Arquitetura por plataforma}
                 \scriptsize
-                \begin{itemize}\setlength{\itemsep}{3pt}
-                    \item \ctextbf{Raspberry Pi 5} (ARM, sem CUDA): Modular \texttt{N-N-N-N + HSV} (\texttt{640/224/640}) em \ctextbf{NCNN FP16} (\texttt{18,61 MiB}, \texttt{10,03 FPS} ref.\ x86; evita \texttt{PP-OCRv6}).
-                    \item \ctextbf{Jetson Orin Nano} (\texttt{sm\_87}): Modular em \ctextbf{TensorRT FP16/INT8} (velocidade) ou Híbrido \texttt{YOLO26-OCR} \emph{Fine-Tuned} (\texttt{90,12\%}).
+                \begin{itemize}\setlength{\itemsep}{4pt}
+                    \item \ctextbf{Raspberry Pi 5} (sem GPU): Modular \texttt{N-N-N-N + HSV} em \ctextbf{NCNN FP16} (\texttt{18,61 MiB}, \texttt{10,03 FPS} ref.\ x86).
+                    \item \ctextbf{Jetson Orin Nano}: Modular em \ctextbf{TensorRT} (velocidade) ou Híbrido \texttt{YOLO26-OCR} (\texttt{90,12\%} acurácia).
                 \end{itemize}
             \end{block}
-            \vspace{0.10cm}
+            \vspace{0.12cm}
             \centering
             \includegraphics[height=1.25cm,keepaspectratio]{raspberry_pi_5_clean.png}\hspace{0.45cm}%
             \includegraphics[height=1.25cm,keepaspectratio]{jetson_orin_nano_clean.png}
@@ -417,9 +406,9 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
             \begin{block}{\scriptsize Limitações e trabalhos futuros}
                 \scriptsize
                 \begin{itemize}\setlength{\itemsep}{3pt}
-                    \item \ctextbf{Ensaios físicos nas placas-alvo:} aferir acurácia, latência, temperatura e potência reais (\texttt{tegrastats}, \texttt{vcgencmd}).
-                    \item \ctextbf{Rigor amostral:} validação cruzada \emph{k-fold}, confirmação de $\tau_{\mathrm{HSV}}$ e bases públicas (\ctextbf{UFPR-ALPR}, \ctextbf{RodoSol-ALPR}).
-                    \item \ctextbf{Qualidade de OCR:} re-anotar \texttt{RENAVAM\_Chars} (\texttt{36} classes, sem estiramento), ablação \texttt{fliplr} e placas de 2 linhas.
+                    \item \ctextbf{Validação física nas placas:} medir latência, temperatura e consumo reais em campo.
+                    \item \ctextbf{Rigor amostral:} validação \emph{k-fold} e testes em bases públicas (\ctextbf{UFPR-ALPR}, \ctextbf{RodoSol-ALPR}).
+                    \item \ctextbf{Qualidade de OCR:} re-anotar \texttt{RENAVAM\_Chars} (\texttt{36} classes, sem estiramento) e placas de 2 linhas.
                 \end{itemize}
             \end{block}
         \end{columns}
@@ -441,11 +430,11 @@ Defesa de TCC02 \;\textbar\; 09/12/2026}
         \vspace{0.25cm}
         \begin{columns}[c,onlytextwidth]
             \column{0.73\textwidth}
-            \begin{block}{\scriptsize Código Aberto e Reprodutibilidade}
+            \begin{block}{\scriptsize Produção Científica e Reprodutibilidade}
                 \footnotesize
                 \begin{itemize}\setlength{\itemsep}{3pt}
-                    \item Repositório público: \texttt{github.com/Petw143/ANPRPipeline}
-                    \item \ctextbf{92 testes automatizados}, \emph{scripts} de exportação ONNX/NCNN/TensorRT e protocolo de telemetria embarcada prontos para uso.
+                    \item \ctextbf{Publicação IEEE (aceito):} artigo aceito na \ctextbf{ACDSA 2027} (2--4 fev.\ 2027, Rio de Janeiro).
+                    \item \ctextbf{Código aberto:} \texttt{github.com/Petw143/ANPRPipeline} (\ctextbf{92 testes}, \emph{scripts} ONNX/NCNN/TensorRT e telemetria).
                 \end{itemize}
             \end{block}
 
