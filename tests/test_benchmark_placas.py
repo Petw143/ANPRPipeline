@@ -50,13 +50,15 @@ class BenchmarkPlacasTests(unittest.TestCase):
         self.assertEqual(kw_cls, {"verbose": False, "save": False, "device": "cpu"})
 
         kw_mer = benchmark_placas._montar_kwargs_inferencia_individual("mercosur", device="0", imgsz_ocr=416)
-        self.assertFalse(kw_mer["end2end"])
+        self.assertIsNone(kw_mer["nms"])
+        self.assertNotIn("end2end", kw_mer)
         self.assertEqual(kw_mer["iou"], 0.25)
         self.assertEqual(kw_mer["imgsz"], 416)
         self.assertEqual(kw_mer["device"], "0")
 
         kw_ren = benchmark_placas._montar_kwargs_inferencia_individual("renavam")
-        self.assertFalse(kw_ren["end2end"])
+        self.assertIsNone(kw_ren["nms"])
+        self.assertNotIn("end2end", kw_ren)
         self.assertEqual(kw_ren["iou"], 0.25)
         self.assertNotIn("imgsz", kw_ren)
 

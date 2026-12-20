@@ -199,11 +199,11 @@ def _montar_kwargs_inferencia_individual(
 ):
     """
     Monta kwargs fiéis à semântica de produção do pipeline para inferência isolada:
-    OCR (`mercosur`, `renavam`) exige `end2end=False, iou=0.25`.
+    OCR (`mercosur`, `renavam`) exige `nms=None, iou=0.25` (ramo one2many + NMS externo).
     """
     kwargs = {"verbose": False, "save": False}
     if familia in {"mercosur", "renavam"}:
-        kwargs["end2end"] = False
+        kwargs["nms"] = None
         kwargs["iou"] = 0.25
         if imgsz_ocr != IMGSZ_PADRAO_OCR:
             kwargs["imgsz"] = int(imgsz_ocr)

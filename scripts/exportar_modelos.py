@@ -286,13 +286,14 @@ def montar_argumentos_exportacao(
             "Não é permitido combinar half=True e int8=True na mesma exportação."
         )
 
+    quantize_efetivo = 8 if bool(int8) else (16 if half_efetivo else None)
+
     args: dict[str, Any] = {
         "format": fmt,
         "imgsz": int(imgsz),
         "batch": int(batch),
         "dynamic": bool(dynamic),
-        "half": half_efetivo,
-        "int8": bool(int8),
+        "quantize": quantize_efetivo,
     }
 
     if fmt == "onnx":
@@ -303,7 +304,7 @@ def montar_argumentos_exportacao(
     if fmt == "engine" and workspace is not None:
         args["workspace"] = float(workspace)
 
-    if bool(int8) and data is not None:
+    if quantize_efetivo == 8 and data is not None:
         args["data"] = str(data)
 
     if device is not None:
@@ -315,9 +316,9 @@ def montar_argumentos_exportacao(
             formato=fmt,
             ocr_end2end=ocr_end2end,
         )
-        args["end2end"] = compat["end2end_export"]
-        # Mantém NMS externo para que o OCR preserve iou=0.25 sem congelar no grafo
-        args["nms"] = False
+        # API unificada Ultralytics >= 8.4.225:
+        # nms=False ativa ramo end2end (one2one); nms=None exporta ramo bruto one2many (preserva iou=0.25 no OCR)
+        args["nms"] = False if compat["end2end_export"] else None
 
     return args
 
@@ -326,9 +327,10 @@ def inferir_precisao(args_export: dict[str, Any]) -> str:
     """
     Retorna a precisão efetiva (`int8`, `fp16` ou `fp32`) a partir dos argumentos.
     """
-    if args_export.get("int8"):
+    quantize = args_export.get("quantize")
+    if quantize == 8 or args_export.get("int8"):
         return "int8"
-    if args_export.get("half"):
+    if quantize == 16 or args_export.get("half"):
         return "fp16"
     return "fp32"
 
@@ -865,7 +867,7 @@ def exportar_lote(
                 print(f"[AVISO] ({familia}/{fmt}): {aviso}")
 
             if dry_run:
-                if fmt == "onnx" and args_export.get("int8"):
+                if fmt == "onnx" and inferir_precisao(args_export) == "int8":
                     args_export["per_channel"] = bool(per_channel)
                     args_export["metodo_calibracao"] = metodo_calibracao_norm
                     if max_imagens_calibracao is not None:
@@ -879,10 +881,15 @@ def exportar_lote(
                     compatibilidade_end2end=compat,
                     status="dry_run",
                 )
+                end2end_str = (
+                    compat["end2end_export"]
+                    if compat["end2end_export"] is not None
+                    else "N/A"
+                )
                 print(
                     f"[DRY-RUN] {familia} ({caminho_origem}) -> {fmt.upper()} | "
                     f"imgsz={imgsz} | precisao={registro['precisao']} | "
-                    f"end2end={args_export.get('end2end', 'N/A')} | "
+                    f"end2end={end2end_str} | nms={args_export.get('nms', 'N/A')} | "
                     f"data={args_export.get('data', 'N/A')}"
                 )
                 registros.append(registro)
@@ -893,7 +900,7 @@ def exportar_lote(
                     f"Modelo de origem não encontrado para '{familia}': {caminho_origem}"
                 )
 
-            if args_export.get("int8") and not args_export.get("data"):
+            if inferir_precisao(args_export) == "int8" and not args_export.get("data"):
                 raise ValueError(
                     f"Exportação INT8 de '{familia}' requer --data ou --calibracao-dir "
                     "para evitar calibração com dataset padrão incorreto."
@@ -907,21 +914,26 @@ def exportar_lote(
                     f"(valor={end2end_checkpoint!r})."
                 )
 
+            end2end_str = (
+                compat["end2end_export"]
+                if compat["end2end_export"] is not None
+                else "N/A"
+            )
             print(
                 f"[EXPORTANDO] {familia} ({caminho_origem}) -> {fmt.upper()} | "
                 f"imgsz={imgsz} | precisao={inferir_precisao(args_export)} | "
-                f"end2end={args_export.get('end2end', 'N/A')}"
+                f"end2end={end2end_str} | nms={args_export.get('nms', 'N/A')}"
             )
             info_seletiva: dict[str, Any] | None = None
             usar_seletiva_detect = (
                 fmt == "onnx"
-                and bool(args_export.get("int8"))
+                and inferir_precisao(args_export) == "int8"
                 and familia != "classification"
                 and excluir_cabeca_detect
             )
             if usar_seletiva_detect:
                 args_fp32 = {k: v for k, v in args_export.items() if k != "data"}
-                args_fp32["int8"] = False
+                args_fp32["quantize"] = None
                 caminho_fp32 = Path(str(modelo.export(**args_fp32)))
                 destino_int8 = caminho_fp32.with_name(f"{caminho_fp32.stem}_int8.onnx")
                 info_seletiva = quantizar_onnx_int8_seletivo(
@@ -945,7 +957,7 @@ def exportar_lote(
                     modelo_yolo=modelo,
                     imgsz=imgsz,
                     batch=batch,
-                    end2end_efetivo=args_export.get("end2end"),
+                    end2end_efetivo=compat["end2end_export"],
                 )
 
             if output_dir is not None:

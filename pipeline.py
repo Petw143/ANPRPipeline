@@ -295,7 +295,8 @@ def detectar_e_ler_caracteres(imagem_placa, tipo_placa, modelo_piv, modelo_renav
         "show_boxes": True,
         "show_labels": True,
         "save": salvar_resultados,
-        "end2end": False,
+        # API unificada Ultralytics >= 8.4.225: nms=None usa ramo one2many + NMS externo (iou=0.25)
+        "nms": None,
         "iou": 0.25,
         "save_txt": salvar_resultados,
         "project": "runs/detect/placa_caracteres",

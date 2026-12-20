@@ -62,11 +62,9 @@ class ExportarModelosTests(unittest.TestCase):
                     "imgsz": 640,
                     "batch": 1,
                     "dynamic": False,
-                    "half": False,
-                    "int8": False,
+                    "quantize": None,
                     "simplify": True,
-                    "end2end": False,
-                    "nms": False,
+                    "nms": None,
                 },
             )
 
@@ -76,8 +74,9 @@ class ExportarModelosTests(unittest.TestCase):
             formato="onnx",
             imgsz=640,
         )
-        self.assertTrue(args_det["end2end"])
         self.assertFalse(args_det["nms"])
+        self.assertIsNone(args_det["quantize"])
+        self.assertNotIn("end2end", args_det)
         self.assertTrue(args_det["simplify"])
 
         args_cls = montar_argumentos_exportacao(
@@ -86,6 +85,7 @@ class ExportarModelosTests(unittest.TestCase):
             imgsz=320,
         )
         self.assertEqual(args_cls["imgsz"], 320)
+        self.assertIsNone(args_cls["quantize"])
         self.assertNotIn("end2end", args_cls)
         self.assertNotIn("nms", args_cls)
 
@@ -96,9 +96,9 @@ class ExportarModelosTests(unittest.TestCase):
             imgsz=640,
         )
         self.assertEqual(args_ncnn_det["format"], "ncnn")
-        self.assertFalse(args_ncnn_det["half"])
-        self.assertFalse(args_ncnn_det["end2end"])
-        self.assertFalse(args_ncnn_det["nms"])
+        self.assertIsNone(args_ncnn_det["quantize"])
+        self.assertIsNone(args_ncnn_det["nms"])
+        self.assertNotIn("end2end", args_ncnn_det)
         self.assertNotIn("simplify", args_ncnn_det)
 
         args_trt_det = montar_argumentos_exportacao(
@@ -106,17 +106,18 @@ class ExportarModelosTests(unittest.TestCase):
             formato="engine",
             imgsz=640,
         )
-        self.assertTrue(args_trt_det["half"])
-        self.assertTrue(args_trt_det["end2end"])
+        self.assertEqual(args_trt_det["quantize"], 16)
+        self.assertFalse(args_trt_det["nms"])
+        self.assertNotIn("end2end", args_trt_det)
 
         args_trt_ocr = montar_argumentos_exportacao(
             familia="mercosur",
             formato="engine",
             imgsz=640,
         )
-        self.assertTrue(args_trt_ocr["half"])
-        self.assertFalse(args_trt_ocr["end2end"])
-        self.assertFalse(args_trt_ocr["nms"])
+        self.assertEqual(args_trt_ocr["quantize"], 16)
+        self.assertIsNone(args_trt_ocr["nms"])
+        self.assertNotIn("end2end", args_trt_ocr)
 
         args_trt_fp32 = montar_argumentos_exportacao(
             familia="mercosur",
@@ -124,7 +125,7 @@ class ExportarModelosTests(unittest.TestCase):
             imgsz=640,
             half=False,
         )
-        self.assertFalse(args_trt_fp32["half"])
+        self.assertIsNone(args_trt_fp32["quantize"])
 
         with self.assertRaises(ValueError):
             montar_argumentos_exportacao(
@@ -242,10 +243,11 @@ class ExportarModelosTests(unittest.TestCase):
                 int8=True,
                 data="Dataset/Quantizacao/calibracao/calibracao_mercosur.yaml",
             )
-            self.assertTrue(args["int8"])
-            self.assertFalse(args["half"])
-            self.assertFalse(args["end2end"])
-            self.assertFalse(args["nms"])
+            self.assertEqual(args["quantize"], 8)
+            self.assertIsNone(args["nms"])
+            self.assertNotIn("half", args)
+            self.assertNotIn("int8", args)
+            self.assertNotIn("end2end", args)
             self.assertEqual(
                 args["data"],
                 "Dataset/Quantizacao/calibracao/calibracao_mercosur.yaml",
@@ -327,12 +329,14 @@ class ExportarModelosTests(unittest.TestCase):
             self.assertEqual(payload["total_registros"], 8)
             por_fam_fmt = {(r["familia"], r["formato"]): r for r in payload["registros"]}
             self.assertEqual(por_fam_fmt[("detection", "onnx")]["precisao"], "int8")
+            self.assertEqual(por_fam_fmt[("detection", "onnx")]["argumentos_exportacao"]["quantize"], 8)
             self.assertEqual(
                 por_fam_fmt[("detection", "onnx")]["argumentos_exportacao"]["data"],
                 "Dataset/Quantizacao/calibracao/calibracao_detection.yaml",
             )
             self.assertEqual(por_fam_fmt[("mercosur", "engine")]["precisao"], "fp16")
-            self.assertFalse(por_fam_fmt[("mercosur", "engine")]["argumentos_exportacao"]["end2end"])
+            self.assertEqual(por_fam_fmt[("mercosur", "engine")]["argumentos_exportacao"]["quantize"], 16)
+            self.assertIsNone(por_fam_fmt[("mercosur", "engine")]["argumentos_exportacao"]["nms"])
 
     def test_identificar_nos_cabeca_detect(self):
         from onnx import TensorProto, helper
