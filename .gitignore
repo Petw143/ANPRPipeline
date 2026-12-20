@@ -95,6 +95,7 @@ TODO.md
 GUIA_ESTUDOS_EMBARCADOS.md
 docs/revisao_banca_critica.md
 docs/Artigos/
+docs/PEDRO_TALLES_vBANCA_*.pdf
 
 # Datasets baixados para calibração PTQ (Roboflow)
 Dataset/Quantizacao/
@@ -113,6 +114,8 @@ Dataset/Quantização/
 *.toc
 *.vrb
 TCC02/ECO_beamer/ROTEIRO_APRESENTACAO.md
+TCC02/ECO_beamer/GUIA_DEFESA_BANCA.md
+TCC02/ECO_beamer/COLA_SLIDES_11_19.md
 
 # Configurações locais de agente
 AGENTS.md
